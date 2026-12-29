@@ -1,0 +1,9 @@
+{
+  "name": "CPHRApp",
+  "short_name": "CPHRApp",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f4f7fa",
+  "theme_color": "#10243a",
+  "icons": []
+}

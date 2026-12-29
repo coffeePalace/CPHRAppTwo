@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#10243a">
+<title>CPHRApp | Employee Map</title>
+<link rel="manifest" href="manifest.webmanifest">
+
+<style>
+:root{--navy:#10243a;--ink:#172b3e;--muted:#718096;--line:#e5ebf1;--bg:#f4f7fa;--white:#fff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
+button,input,select{font:inherit}button{cursor:pointer;border:0;border-radius:10px;padding:10px 14px;font-weight:650}
+.app{min-height:100vh}.top{height:68px;background:var(--navy);color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 24px;gap:16px}
+.brand{display:flex;align-items:center;gap:11px;font-weight:800;font-size:18px;letter-spacing:.2px}.brandmark{width:34px;height:34px;border-radius:11px;background:#21a68a;display:grid;place-items:center;font-weight:900}
+.topright{display:flex;align-items:center;gap:10px}.pill{font-size:11px;border-radius:30px;padding:5px 9px;background:#294158;color:#d9e7f1;letter-spacing:.4px}.top button{background:#fff;color:var(--navy)}
+.layout{display:grid;grid-template-columns:340px 1fr;min-height:calc(100vh - 68px)}
+.sidebar{background:#fff;border-right:1px solid var(--line);padding:20px;overflow:auto}.main{padding:22px;min-width:0}
+.heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:18px}.heading h1{font-size:23px;margin:0 0 4px}.sub{color:var(--muted);font-size:13px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.stat{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px}.stat strong{font-size:23px;display:block}.stat span{font-size:12px;color:var(--muted)}
+.mapwrap{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden;min-height:480px;position:relative}
+#map{height:520px;width:100%;z-index:1}.mapnote{position:absolute;z-index:500;bottom:14px;left:14px;background:#fff;padding:8px 11px;border-radius:9px;box-shadow:0 2px 12px #0002;font-size:11px;color:#536477}
+.sectiontitle{font-size:12px;text-transform:uppercase;letter-spacing:1px;color:#8794a3;font-weight:800;margin:18px 0 10px}
+.search{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;outline:none;margin:8px 0 12px}.search:focus,input:focus,select:focus{border-color:#4d91bc;box-shadow:0 0 0 3px #4d91bc20}
+.legend{display:grid;grid-template-columns:1fr 1fr;gap:8px}.legenditem{font-size:11px;color:#536477;display:flex;align-items:center;gap:7px}.dot{width:10px;height:10px;border-radius:50%}
+.people{display:flex;flex-direction:column;gap:8px}.person{display:flex;align-items:center;gap:10px;padding:9px;border-radius:12px;border:1px solid transparent;cursor:pointer}.person:hover,.person.active{background:#f5f8fb;border-color:#e4ebf2}
+.avatar{width:42px;height:42px;border-radius:50%;object-fit:cover;flex:none;background:#e6edf3}.pname{font-weight:700;font-size:13px}.pmeta{font-size:11px;color:#718096}.status-chip{margin-left:auto;font-size:10px;padding:4px 7px;border-radius:20px;white-space:nowrap;font-weight:700}
+.signedin{background:#fff;color:#16845f;border:1px solid #a8ddc9}.notin{background:#e8e8e8;color:#747b84;border:1px solid #d5d8dc}.signedout{background:#dcecff;color:#2368ad;border:1px solid #b8d5f5}.away{background:#fff0c2;color:#946500;border:1px solid #f1d98a}
+.marker{width:54px;height:54px;border-radius:50%;border:3px solid white;box-shadow:0 3px 12px #132b4140;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative}
+.marker img{width:100%;height:100%;object-fit:cover}.marker .initials{font-weight:800;font-size:15px}
+.marker.signedin{background:#e8fff5;color:#16845f;border-color:#fff}.marker.notin{background:#eee;color:#777}.marker.signedout{background:#e1efff;color:#2368ad}.marker.away{background:#fff2c9;color:#946500}
+.marker:after{content:"";position:absolute;right:0;bottom:0;width:13px;height:13px;border-radius:50%;border:2px solid #fff;background:currentColor}
+.panel{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:14px}
+.row{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.primary{background:#146c91;color:white}.secondary{background:#edf2f6;color:#31465b}.danger{background:#fff0ee;color:#b34a3e}.small{padding:7px 10px;font-size:12px}
+.field{display:flex;flex-direction:column;gap:5px;margin:10px 0}.field label{font-size:12px;color:#617184;font-weight:700}.field input,.field select{border:1px solid var(--line);border-radius:9px;padding:10px;background:#fff;width:100%}
+.profile{display:flex;gap:13px;align-items:center}.profile .avatar{width:64px;height:64px}
+.hidden{display:none!important}.toast{position:fixed;bottom:20px;right:20px;background:#10243a;color:#fff;padding:12px 16px;border-radius:10px;z-index:2000;box-shadow:0 6px 20px #0003}
+.tabs{display:flex;gap:7px}.tab{background:#edf2f6;color:#42566a}.tab.active{background:#146c91;color:#fff}
+.modalback{position:fixed;inset:0;background:#0b1d2c88;z-index:1500;display:grid;place-items:center;padding:16px}.modal{background:#fff;width:min(460px,100%);border-radius:16px;padding:22px;max-height:90vh;overflow:auto}.modal h2{margin:0 0 5px}.modalfoot{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+.note{font-size:12px;color:#748293;line-height:1.5}
+@media(max-width:850px){.layout{grid-template-columns:1fr}.sidebar{border-right:0;border-bottom:1px solid var(--line);max-height:none}.people{display:grid;grid-template-columns:1fr 1fr}.stats{grid-template-columns:repeat(2,1fr)}.main{padding:14px}.top{padding:0 14px}.mapwrap{min-height:400px}#map{height:420px}}
+@media(max-width:480px){.people{grid-template-columns:1fr}.topright .pill{display:none}.heading h1{font-size:20px}.stats{gap:8px}.stat{padding:10px}.stat strong{font-size:20px}}
+</style>
+</head>
+<body>
+<div class="app">
+<header class="top">
+  <div class="brand"><div class="brandmark">T</div> CPHRApp <span class="pill">DEMO</span></div>
+  <div class="topright"><span id="roleLabel" class="pill">ADMIN VIEW</span><button id="installBtn" class="hidden">Install app</button><button id="switchBtn">Switch to employee view</button></div>
+</header>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="sectiontitle" style="margin-top:0">Team directory</div>
+    <input id="search" class="search" placeholder="Search employees…">
+    <div class="legend">
+      <div class="legenditem"><i class="dot" style="background:#1da879"></i> Signed in</div>
+      <div class="legenditem"><i class="dot" style="background:#a7adb4"></i> Not signed in</div>
+      <div class="legenditem"><i class="dot" style="background:#4388d2"></i> Signed out</div>
+      <div class="legenditem"><i class="dot" style="background:#e5b93f"></i> Sick / on leave</div>
+    </div>
+    <div class="sectiontitle">Employees <span id="peopleCount"></span></div>
+    <div id="people" class="people"></div>
+    <div id="adminTools" class="panel">
+      <div style="font-weight:800;margin-bottom:6px">Administration</div>
+      <div class="note">Manage the demo directory and approve administrator access.</div>
+      <div class="row" style="margin-top:12px"><button class="primary small" id="addBtn">＋ Add employee</button><button class="secondary small" id="adminsBtn">Admin access</button></div>
+    </div>
+    <div id="userTools" class="panel hidden">
+      <div style="font-weight:800;margin-bottom:6px">My account</div>
+      <div class="note">Update your photo and set your current work status.</div>
+      <button class="secondary small" id="editMyProfile" style="margin-top:10px">Edit my profile</button>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="heading"><div><h1 id="pageTitle">Live team map</h1><div class="sub" id="pageSub">Employee presence overview · locations shown only when shared</div></div><div class="tabs" id="viewTabs"><button class="tab active" data-view="map">Map</button><button class="tab" data-view="list">List</button></div></div>
+    <div class="stats">
+      <div class="stat"><strong id="countIn">0</strong><span>Signed in</span></div>
+      <div class="stat"><strong id="countNot">0</strong><span>Not signed in</span></div>
+      <div class="stat"><strong id="countOut">0</strong><span>Signed out</span></div>
+      <div class="stat"><strong id="countAway">0</strong><span>Sick / on leave</span></div>
+    </div>
+    <div id="mapView" class="mapwrap"><div id="map"></div><div class="mapnote">Demo map · sample markers are illustrative, not real employee locations.</div></div>
+    <div id="listView" class="panel hidden"><div style="font-weight:800;margin-bottom:12px">Employee status</div><div id="listRows"></div></div>
+    <div id="selectedPanel" class="panel hidden"></div>
+    <div id="employeePanel" class="panel hidden"></div>
+    <div class="note" style="margin:14px 2px">This is a front-end demonstration. Data is saved in this browser only. It is not yet connected to a shared server, real employee accounts, or live GPS tracking.</div>
+  </main>
+</div>
+</div>
+<div id="modalRoot"></div><div id="toast" class="toast hidden"></div>
+<script>
+window.initCPHRAppMap = async function () {
+  try {
+    const { Map } = await google.maps.importLibrary("maps");
+    const { AdvancedMarkerElement } = await google.maps.importLibrary("marker");
+    window.__tpGoogle = { Map, AdvancedMarkerElement };
+    renderMap();
+  } catch (err) {
+    console.error("Google Maps failed to load:", err);
+    const el = document.getElementById("map");
+    if (el) el.innerHTML = '<div style="padding:24px;color:#9b3d35">Google Maps could not load. Check your API key, billing, and Maps JavaScript API enablement.</div>';
+  }
+};
+</script>
+<script async src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDsikQfO0D828sazX79VDpJl8QOOktEsGM&loading=async&callback=initCPHRAppMap&v=weekly"></script>
+<script>
+const KEY='CPHRApp_demo_v1';
+const defaultPeople=[
+{id:'u1',first:'Aarav',last:'Shah',status:'signedin',photo:'',lat:19.0760,lng:72.8777,role:'employee'},
+{id:'u2',first:'Meera',last:'Patel',status:'notin',photo:'',lat:19.0896,lng:72.8656,role:'employee'},
+{id:'u3',first:'Kabir',last:'Desai',status:'signedout',photo:'',lat:19.0640,lng:72.8850,role:'employee'},
+{id:'u4',first:'Anaya',last:'Mehta',status:'away',photo:'',lat:19.0920,lng:72.8920,role:'employee'}
+];
+let data=loadData(), role='admin', currentUser='u1', selected=null, map=null, markers=[];
+function loadData(){try{let d=JSON.parse(localStorage.getItem(KEY));return d&&d.people?d:{people:defaultPeople,admins:['Admin']}}catch(e){return {people:defaultPeople,admins:['Admin']}}}
+function save(){localStorage.setItem(KEY,JSON.stringify(data))}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function initials(p){return (p.first[0]+p.last[0]).toUpperCase()}
+function avatar(p){return p.photo||''}
+function statusName(s){return ({signedin:'Signed in',notin:'Not signed in',signedout:'Signed out',away:'Sick / on leave'})[s]}
+function cls(s){return ({signedin:'signedin',notin:'notin',signedout:'signedout',away:'away'})[s]}
+function face(p,size='avatar'){return p.photo?`<img class="${size}" src="${p.photo}" alt="">`:`<div class="${size}" style="display:grid;place-items:center;font-weight:800;color:#60788e">${initials(p)}</div>`}
+function toast(t){let el=document.getElementById('toast');el.textContent=t;el.classList.remove('hidden');setTimeout(()=>el.classList.add('hidden'),2500)}
+function render(){
+ const q=document.getElementById('search').value.toLowerCase();
+ const people=data.people.filter(p=>(p.first+' '+p.last).toLowerCase().includes(q));
+ document.getElementById('peopleCount').textContent='('+people.length+')';
+ document.getElementById('people').innerHTML=people.map(p=>`<div class="person ${selected===p.id?'active':''}" data-id="${p.id}">${face(p)}<div style="min-width:0"><div class="pname">${esc(p.first)} ${esc(p.last)}</div><div class="pmeta">${p.role==='admin'?'Administrator':'Employee'}</div></div><span class="status-chip ${cls(p.status)}">${statusName(p.status)}</span></div>`).join('')||'<div class="note">No matching employees.</div>';
+ document.querySelectorAll('.person').forEach(el=>el.onclick=()=>selectPerson(el.dataset.id));
+ const c=s=>data.people.filter(p=>p.status===s).length;
+ document.getElementById('countIn').textContent=c('signedin');document.getElementById('countNot').textContent=c('notin');document.getElementById('countOut').textContent=c('signedout');document.getElementById('countAway').textContent=c('away');
+ document.getElementById('roleLabel').textContent=role.toUpperCase()+' VIEW';
+ document.getElementById('adminTools').classList.toggle('hidden',role!=='admin');
+ document.getElementById('userTools').classList.toggle('hidden',role!=='user');
+ document.getElementById('switchBtn').textContent=role==='admin'?'Switch to employee view':'Switch to admin view';
+ document.getElementById('pageTitle').textContent=role==='admin'?'Live team map':'My employee dashboard';
+ document.getElementById('pageSub').textContent=role==='admin'?'Employee presence overview · locations shown only when shared':'Your profile and daily presence status';
+ renderList();renderMap();renderEmployeePanel();
+}
+function renderList(){document.getElementById('listRows').innerHTML=data.people.map(p=>`<div class="person" data-id="${p.id}">${face(p)}<div><div class="pname">${esc(p.first)} ${esc(p.last)}</div><div class="pmeta">${statusName(p.status)}</div></div><span class="status-chip ${cls(p.status)}">${statusName(p.status)}</span></div>`).join('');document.querySelectorAll('#listRows .person').forEach(el=>el.onclick=()=>selectPerson(el.dataset.id))}
+function markerContent(p){
+ let el=document.createElement('div');
+ el.className='marker '+cls(p.status);
+ el.style.width='54px';el.style.height='54px';
+ if(p.photo){let img=document.createElement('img');img.src=p.photo;img.alt='';el.appendChild(img)}
+ else {let span=document.createElement('span');span.className='initials';span.textContent=initials(p);el.appendChild(span)}
+ return el;
+}
+function renderMap(){
+ if(!window.__tpGoogle)return;
+ const {Map,AdvancedMarkerElement}=window.__tpGoogle;
+ if(!map){
+   map=new Map(document.getElementById('map'),{
+     center:{lat:19.076,lng:72.8777},zoom:12,mapId:'DEMO_MAP_ID',
+     mapTypeControl:false,streetViewControl:false,fullscreenControl:true
+   });
+ }
+ markers.forEach(m=>m.map=null);markers=[];
+ data.people.forEach(p=>{
+   if(typeof p.lat==='number'&&typeof p.lng==='number'){
+     const marker=new AdvancedMarkerElement({map,position:{lat:p.lat,lng:p.lng},title:p.first+' '+p.last,content:markerContent(p)});
+     marker.addListener('click',()=>selectPerson(p.id));
+     markers.push(marker);
+   }
+ });
+}
+function selectPerson(id){selected=id;let p=data.people.find(x=>x.id===id);if(!p)return;document.getElementById('selectedPanel').classList.remove('hidden');document.getElementById('selectedPanel').innerHTML=`<div class="profile">${face(p)}<div><div style="font-size:17px;font-weight:800">${esc(p.first)} ${esc(p.last)}</div><span class="status-chip ${cls(p.status)}">${statusName(p.status)}</span></div></div><div class="note" style="margin-top:12px">Location: ${p.lat!=null?'sample/demo coordinates':'not shared'} · Last update: demo data</div>${role==='admin'?`<div class="row" style="margin-top:12px"><button class="secondary small" onclick="editPerson('${p.id}')">Edit employee</button><button class="danger small" onclick="removePerson('${p.id}')">Remove</button></div>`:''}`;
+ render();document.getElementById('selectedPanel').classList.remove('hidden')}
+function renderEmployeePanel(){let p=data.people.find(x=>x.id===currentUser)||data.people[0];if(!p)return;document.getElementById('employeePanel').classList.toggle('hidden',role!=='user');if(role==='user')document.getElementById('employeePanel').innerHTML=`<div class="profile">${face(p)}<div><div style="font-size:18px;font-weight:800">${esc(p.first)} ${esc(p.last)}</div><div class="sub">Your current status: ${statusName(p.status)}</div></div></div><div class="sectiontitle">Set today's status</div><div class="row">${[['signedin','Sign in'],['signedout','Sign out for day'],['away','Sick / on leave'],['notin','Not signed in']].map(([s,l])=>`<button class="${s===p.status?'primary':'secondary'} small" onclick="setStatus('${s}')">${l}</button>`).join('')}</div><div class="note" style="margin-top:12px">In a production version, the employee would sign in with their own account. Status changes would be recorded with a timestamp.</div>`}
+function modal(content){document.getElementById('modalRoot').innerHTML=`<div class="modalback" id="backdrop"><div class="modal">${content}</div></div>`;document.getElementById('backdrop').onclick=e=>{if(e.target.id==='backdrop')closeModal()}}
+function closeModal(){document.getElementById('modalRoot').innerHTML=''}
+function editPerson(id){let p=data.people.find(x=>x.id===id);if(!p)return;modal(`<h2>${id==='new'?'Add employee':'Edit employee'}</h2><div class="note">Choose a profile photo and employee name.</div><div class="field"><label>First name</label><input id="fFirst" value="${esc(p.first||'')}"></div><div class="field"><label>Last name</label><input id="fLast" value="${esc(p.last||'')}"></div><div class="field"><label>Profile photo</label><input id="fPhoto" type="file" accept="image/*"></div><div class="field"><label>Daily status</label><select id="fStatus">${[['notin','Not signed in'],['signedin','Signed in'],['signedout','Signed out'],['away','Sick / on leave']].map(([v,l])=>`<option value="${v}" ${p.status===v?'selected':''}>${l}</option>`).join('')}</select></div><div class="modalfoot"><button class="secondary" onclick="closeModal()">Cancel</button><button class="primary" onclick="savePerson('${id}')">Save</button></div>`)}
+function savePerson(id){let p=id==='new'?{id:'u'+Date.now(),status:'notin',lat:null,lng:null,role:'employee'}:data.people.find(x=>x.id===id);p.first=document.getElementById('fFirst').value.trim();p.last=document.getElementById('fLast').value.trim();p.status=document.getElementById('fStatus').value;let file=document.getElementById('fPhoto').files[0];const finish=()=>{if(id==='new')data.people.push(p);save();closeModal();render();toast('Profile saved')};if(file){if(file.size>1500000){toast('Please choose an image under 1.5 MB');return}let r=new FileReader();r.onload=()=>{p.photo=r.result;finish()};r.readAsDataURL(file)}else finish()}
+function removePerson(id){if(!confirm('Remove this employee from the demo directory?'))return;data.people=data.people.filter(p=>p.id!==id);selected=null;save();document.getElementById('selectedPanel').classList.add('hidden');render();toast('Employee removed')}
+function setStatus(s){let p=data.people.find(x=>x.id===currentUser);if(!p)return;p.status=s;save();render();toast('Status updated')}
+function editMyProfile(){editPerson(currentUser)}
+function switchRole(){if(role==='admin'){role='user';currentUser=data.people[0]?.id||''}else{let pin=prompt('Demo admin PIN (2468):');if(pin!=='2468'){toast('Incorrect demo PIN');return}role='admin'}document.getElementById('selectedPanel').classList.add('hidden');render()}
+function showAdmins(){modal(`<h2>Administrator access</h2><p class="note">Demo only: administrator access is simulated. The production app must use secure sign-in and server-side role permissions.</p><div class="field"><label>Approved admin names</label><input id="adminNames" value="${esc((data.admins||['Admin']).join(', '))}"></div><div class="modalfoot"><button class="secondary" onclick="closeModal()">Cancel</button><button class="primary" onclick="data.admins=document.getElementById('adminNames').value.split(',').map(x=>x.trim()).filter(Boolean);save();closeModal();toast('Demo admin list saved')">Save</button></div>`)}
+document.getElementById('search').addEventListener('input',render);
+document.getElementById('switchBtn').onclick=switchRole;
+document.getElementById('addBtn').onclick=()=>editPerson('new');
+document.getElementById('adminsBtn').onclick=showAdmins;
+document.getElementById('editMyProfile').onclick=editMyProfile;
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));document.getElementById('mapView').classList.toggle('hidden',b.dataset.view!=='map');document.getElementById('listView').classList.toggle('hidden',b.dataset.view!=='list');if(b.dataset.view==='map'&&map)setTimeout(()=>map.invalidateSize(),100)});
+render();
+if('serviceWorker'in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
+let deferredPrompt;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;document.getElementById('installBtn').classList.remove('hidden')});
+document.getElementById('installBtn').onclick=async()=>{if(!deferredPrompt)return;deferredPrompt.prompt();await deferredPrompt.userChoice;deferredPrompt=null;document.getElementById('installBtn').classList.add('hidden')};
+</script>
+</body></html>
