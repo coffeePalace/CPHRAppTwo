@@ -331,6 +331,38 @@ function latestSuccessfulPing(pid){
 function livePeopleData(){
  return act().map(p=>({p,status:liveStatus(p),ping:latestSuccessfulPing(p.id)}));
 }
+
+// Fetch the latest GPS positions from Supabase and translate them into the
+// existing map's ping format. Employee master UUIDs are the join key.
+let cphrLocationChannel=null,cphrLocationRefreshBusy=false;
+async function refreshCPHRLocations(){
+ if(!window.supabaseClient||cphrLocationRefreshBusy)return;
+ cphrLocationRefreshBusy=true;
+ try{
+  const {data,error}=await window.supabaseClient
+   .from('location_current')
+   .select('employee_id,latitude,longitude,accuracy,recorded_at,received_at')
+   .not('latitude','is',null).not('longitude','is',null);
+  if(error)throw error;
+  S.pings=(data||[]).map(r=>{
+   const p=S.people.find(x=>x.dbId===r.employee_id);
+   if(!p)return null;
+   const ts=Date.parse(r.recorded_at||r.received_at||'');
+   if(!Number.isFinite(ts))return null;
+   return {pid:p.id,ok:true,lat:Number(r.latitude),lng:Number(r.longitude),accuracy:r.accuracy,ts};
+  }).filter(Boolean);
+  if(S.view==='Live')renderCPHRLiveMap();
+ }catch(error){
+  console.error('Could not load live employee locations from Supabase:',error);
+  liveMapMessage('Could not load employee locations from Supabase: '+error.message);
+ }finally{cphrLocationRefreshBusy=false}
+}
+function subscribeCPHRLocations(){
+ if(cphrLocationChannel||!window.supabaseClient)return;
+ cphrLocationChannel=window.supabaseClient.channel('cphrapp-live-locations')
+  .on('postgres_changes',{event:'*',schema:'public',table:'location_current'},()=>refreshCPHRLocations())
+  .subscribe((status)=>{if(status==='SUBSCRIBED')refreshCPHRLocations()});
+}
 function liveMapMessage(message){
  const el=document.getElementById('cphr-live-map');
  if(el)el.innerHTML='<div style="padding:24px;color:#5d6670">'+esc(message)+'</div>';
@@ -371,7 +403,8 @@ function renderCPHRLiveMap(){
    cphrLiveMarkers.forEach(m=>m.setMap(null));cphrLiveMarkers=[];
  }
  if(!located.length){
-   liveMapMessage('No successful GPS location records are available in the current HR data.');
+   liveMapMessage('No GPS locations have been received yet. Once an employee device shares its location, it will appear here.');
+   cphrLiveMap=null;cphrLiveInfo=null;cphrLiveMarkers=[];
    return;
  }
  const bounds=new google.maps.LatLngBounds();
@@ -394,7 +427,7 @@ function livePage(){
  cphrLiveMap=null;cphrLiveMarkers=[];cphrLiveInfo=null;
  const rows=livePeopleData(),located=rows.filter(x=>x.ping),c={in:0,out:0,leave:0,wait:0};
  rows.forEach(x=>c[x.status.cls]++);
- setTimeout(loadCPHRGoogleMaps,0);
+ setTimeout(()=>{loadCPHRGoogleMaps();subscribeCPHRLocations();refreshCPHRLocations()},0);
  return `<h1>Live</h1>
  <p class="sub">Team location overview from the HR application's existing personnel and GPS records.</p>
  <div class="live-key-note"><b>Location freshness:</b> markers show the latest successful GPS record saved in this application, not continuous live tracking. Each marker displays its recorded timestamp when selected.</div>
