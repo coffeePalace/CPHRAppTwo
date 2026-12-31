@@ -452,9 +452,9 @@ function livePage(){
  const rows=livePeopleData(),located=rows.filter(x=>x.ping),c={in:0,out:0,leave:0,wait:0};
  rows.forEach(x=>c[x.status.cls]++);
  setTimeout(()=>{loadCPHRGoogleMaps();subscribeCPHRLocations();refreshCPHRLocations()},0);
- return `<h1>Live</h1>
- <p class="sub">Team location overview from the HR application's existing personnel and GPS records.</p>
- <div class="live-key-note"><b>Location freshness:</b> markers show the latest successful GPS record saved in this application, not continuous live tracking. Each marker displays its recorded timestamp when selected.</div>
+ return `<h1>Live movement and reconnaissance interface</h1>
+ <p class="sub">Real-time Command and Control and situational awareness system.</p>
+ <div class="live-key-note">Page auto-refreshes every 30s. Verify location timestamp before action.</div>
  <div class="live-stats">
   <div class="live-stat"><b>${c.in}</b><span>Signed in</span></div>
   <div class="live-stat"><b>${c.wait}</b><span>Not signed in / off</span></div>
