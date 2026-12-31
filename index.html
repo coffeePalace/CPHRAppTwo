@@ -141,7 +141,8 @@ dialog .acts{justify-content:flex-end}
 .live-person:hover{border-color:var(--accent);background:#f7fbff}
 .live-focus-btn{width:30px;height:30px;flex:0 0 30px;display:grid;place-items:center;padding:4px;border:1px solid var(--line);border-radius:8px;background:#f7fbff;color:var(--accent);cursor:pointer}
 .live-focus-btn:hover{background:#eaf2ff;border-color:var(--accent)}
-.live-focus-btn:disabled{opacity:.35;cursor:not-allowed}
+.live-focus-btn[aria-disabled="true"]{opacity:.35}
+.live-focus-btn svg{pointer-events:none}
 .live-focus-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .live-person-info{width:100%}
 .live-person-line{display:flex;align-items:baseline;gap:4px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -471,6 +472,7 @@ function renderCPHRLiveMap(){
    marker._cphrPid=p.id;
    marker.addListener('click',()=>{
      cphrLiveSelectedPid=p.id;
+     cphrLiveInfo.setOptions({disableAutoPan:false});
      cphrLiveInfo.setContent(`<div style="font-family:Arial,sans-serif;min-width:170px"><b>${esc(p.name)}</b><br>${esc(p.role)}<br><b>${status.label}</b><br><small>Last location recorded: ${new Date(ping.ts).toLocaleString('en-IN',{timeZone:TZ})}</small></div>`);
      cphrLiveInfo.open({map:cphrLiveMap,anchor:marker});
    });
@@ -500,6 +502,7 @@ function renderCPHRLiveMap(){
  if(selected && cphrLiveInfo && cphrLiveInfo.getMap()){
    // Keep the selected person's latest marker/info available, but do not
    // change the current map center or zoom during background refreshes.
+   cphrLiveInfo.setOptions({disableAutoPan:true});
    cphrLiveInfo.open({map:cphrLiveMap,anchor:selected});
  }
 }
@@ -527,6 +530,7 @@ function focusCPHRPerson(pid){
    if(!cphrLiveMap)return;
    // Force Google Maps to recalculate its viewport before moving. This is
    // important when the Live panel has just been rendered or resized.
+   cphrLiveMapElement.scrollIntoView({behavior:'smooth',block:'nearest'});
    google.maps.event.trigger(cphrLiveMap,'resize');
    cphrLiveMap.panTo(position);
    cphrLiveMap.setZoom(17);
@@ -545,18 +549,12 @@ function focusCPHRPerson(pid){
      marker.setZIndex(google.maps.Marker.MAX_ZINDEX+10);
    }
    if(cphrLiveInfo){
+     cphrLiveInfo.setOptions({disableAutoPan:false});
      cphrLiveInfo.setContent(`<div style="font-family:Arial,sans-serif;min-width:170px"><b>${esc(row.p.name)}</b><br>${esc(row.p.role)}<br><b>${row.status.label}</b><br><small>Last location recorded: ${new Date(ping.ts).toLocaleString('en-IN',{timeZone:TZ})}</small></div>`);
      cphrLiveInfo.open({map:cphrLiveMap,anchor:marker});
    }
    cphrLivePendingFocusPid=null;
-   // Re-assert focus after the map finishes its current animation/layout.
-   google.maps.event.addListenerOnce(cphrLiveMap,'idle',()=>{
-     if(cphrLiveMap){
-       cphrLiveMap.panTo(position);
-       cphrLiveMap.setZoom(17);
-     }
-   });
- };
+  };
  // Defer until the browser has painted the map container. This avoids
  // camera commands being lost during a just-completed Live-page render.
  requestAnimationFrame(()=>requestAnimationFrame(focusNow));
@@ -567,7 +565,7 @@ function livePage(){
  const signed=rows.filter(x=>x.status.cls==='in');
  const leave=rows.filter(x=>x.status.cls==='leave');
  const other=rows.filter(x=>x.status.cls!=='in'&&x.status.cls!=='leave');
- const personRows=list=>list.map(({p,status,ping})=>`<div class="live-person"><button type="button" class="live-focus-btn" title="Zoom map to ${esc(p.name)}'s location" aria-label="Show ${esc(p.name)} on map" onclick="event.stopPropagation();focusCPHRPerson('${esc(p.id)}')"${ping?'':' disabled'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg></button><div class="live-person-info"><div class="live-person-line"><b>${esc(p.name)}</b><span>, ${esc(p.role)}</span></div><div class="live-person-meta"><span>${esc(liveGpsAge(ping&&ping.ts))}</span><span class="live-state ${status.cls}">${status.label}</span></div></div></div>`).join('');
+ const personRows=list=>list.map(({p,status,ping})=>`<div class="live-person"><button type="button" class="live-focus-btn" title="Zoom map to ${esc(p.name)}'s location" aria-label="Show ${esc(p.name)} on map" data-a="locate" data-p="${esc(p.id)}"${ping?'':' aria-disabled="true"'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg></button><div class="live-person-info"><div class="live-person-line"><b>${esc(p.name)}</b><span>, ${esc(p.role)}</span></div><div class="live-person-meta"><span>${esc(liveGpsAge(ping&&ping.ts))}</span><span class="live-state ${status.cls}">${status.label}</span></div></div></div>`).join('');
  setTimeout(()=>{loadCPHRGoogleMaps();subscribeCPHRLocations();refreshCPHRLocations()},0);
  const longDate=new Date().toLocaleDateString('en-IN',{timeZone:TZ,weekday:'long',day:'numeric',month:'long',year:'numeric'});
  return `<h1>Live movement and reconnaissance interface</h1>
@@ -669,6 +667,7 @@ function carForm(id){const c=id?S.cars.find(x=>x.id==id):{model:'',no:''};ask(id
 function entEdit(id){const e=S.entries.find(x=>x.id==id),ty=e.type,isT=ty=='in'||ty=='out',cats=ty=='lapse'?LAPSE:ty=='good'?GOOD:ty=='absent'?['Informed leave',"Didn't inform"]:null;
  ask('Edit '+{in:'in time',out:'out time',lapse:'lapse',good:'good deed',absent:'absence'}[ty]+' · '+P(e.pid).name,[{k:'day',l:'Date',t:'date',v:dk(e.ts)},{k:'time',l:'Time',t:'time',v:hm(e.ts)},...(cats?[{k:'cat',l:ty=='absent'?'Kind':'Category',t:'select',o:sel(cats),v:e.cat}]:[]),...(ty=='lapse'?[{k:'sev',l:'Severity',t:'select',o:[[1,'1 Minor'],[2,'2 Moderate'],[3,'3 Serious']],v:e.sev}]:[]),...(isT?[]:[{k:'note',l:'Note (optional)',t:'area',v:e.note}])],o=>{const ts=at(o.day,o.time);if(!(ts<=Date.now()))return 'Enter a valid date and time that is not in the future.';e.ts=ts;e.edited=true;if(cats)e.cat=o.cat;if(ty=='lapse')e.sev=+o.sev;if(!isT)e.note=o.note;toast('Entry updated')})}
 const A={
+ locate:pid=>focusCPHRPerson(pid),
  eedit(id){entEdit(id)},
  dnew(_,x){dutyForm(null,x)},enew(){evForm(null,S.cd)},cday(_,x){S.cd=x;S.cm=x.slice(0,7);render()},
  cmon(_,x){const[y,m]=S.cm.split('-').map(Number),d=new Date(y,m-1+ +x,1);S.cm=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');render()},
