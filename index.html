@@ -523,18 +523,43 @@ function focusCPHRPerson(pid){
    return;
  }
  const position={lat:Number(ping.lat),lng:Number(ping.lng)};
- // Set the camera directly from the latest GPS coordinates. This does not
- // depend on a marker existing or on the map's current viewport/bounds.
- cphrLiveMap.setCenter(position);
- cphrLiveMap.setZoom(16);
- const marker=cphrLiveMarkers.find(m=>String(m._cphrPid)===String(pid));
- if(marker){
-   cphrLivePendingFocusPid=null;
+ const focusNow=()=>{
+   if(!cphrLiveMap)return;
+   // Force Google Maps to recalculate its viewport before moving. This is
+   // important when the Live panel has just been rendered or resized.
+   google.maps.event.trigger(cphrLiveMap,'resize');
+   cphrLiveMap.panTo(position);
+   cphrLiveMap.setZoom(17);
+   let marker=cphrLiveMarkers.find(m=>String(m._cphrPid)===String(pid));
+   // Recreate the selected employee marker if a concurrent GPS refresh
+   // replaced the marker collection while this click was being processed.
+   if(!marker){
+     marker=new google.maps.Marker({
+       map:cphrLiveMap,position,title:row.p.name,zIndex:google.maps.Marker.MAX_ZINDEX+10,
+       icon:{url:liveMarkerSvg(row.p,row.status.fill),scaledSize:new google.maps.Size(56,66),anchor:new google.maps.Point(28,64)}
+     });
+     marker._cphrPid=pid;
+     cphrLiveMarkers.push(marker);
+   }else{
+     marker.setPosition(position);
+     marker.setZIndex(google.maps.Marker.MAX_ZINDEX+10);
+   }
    if(cphrLiveInfo){
      cphrLiveInfo.setContent(`<div style="font-family:Arial,sans-serif;min-width:170px"><b>${esc(row.p.name)}</b><br>${esc(row.p.role)}<br><b>${row.status.label}</b><br><small>Last location recorded: ${new Date(ping.ts).toLocaleString('en-IN',{timeZone:TZ})}</small></div>`);
      cphrLiveInfo.open({map:cphrLiveMap,anchor:marker});
    }
- }
+   cphrLivePendingFocusPid=null;
+   // Re-assert focus after the map finishes its current animation/layout.
+   google.maps.event.addListenerOnce(cphrLiveMap,'idle',()=>{
+     if(cphrLiveMap){
+       cphrLiveMap.panTo(position);
+       cphrLiveMap.setZoom(17);
+     }
+   });
+ };
+ // Defer until the browser has painted the map container. This avoids
+ // camera commands being lost during a just-completed Live-page render.
+ requestAnimationFrame(()=>requestAnimationFrame(focusNow));
 }
 function livePage(){
  const rows=livePeopleData(),located=rows.filter(x=>x.ping),c={in:0,out:0,leave:0,wait:0};
