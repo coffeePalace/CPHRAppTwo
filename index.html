@@ -543,7 +543,6 @@ function livePage(){
  setTimeout(()=>{loadCPHRGoogleMaps();subscribeCPHRLocations();refreshCPHRLocations()},0);
  const longDate=new Date().toLocaleDateString('en-IN',{timeZone:TZ,weekday:'long',day:'numeric',month:'long',year:'numeric'});
  return `<h1>Live movement and reconnaissance interface</h1>
- <p class="sub">Real-time Command and Control and situational awareness system.</p>
  <div class="live-key-note">${longDate} · Page auto-refreshes every 30s. Verify location timestamp before action.</div>
  <div class="live-stats">
   <div class="live-stat"><b>${c.in} <span>Signed in</span></b></div>
