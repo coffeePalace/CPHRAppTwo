@@ -174,7 +174,7 @@ const uid=()=>++S.n,P=id=>S.people.find(p=>p.id==id),act=()=>S.people.filter(p=>
 const WK=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 const LAPSE=['Late arrival','Left early','Skipped a task','Careless or damaged','Rude behaviour','Phone or distraction','Hygiene','Other'],GOOD=['Extra effort','Honesty','Took initiative','Helped in an emergency','Good with family','Quality work','Other'];
 let S;
-function seed(){const t=today();S={n:0,people:[],entries:[],leaves:[],loans:[],events:[],med:[],mrun:{},cars:[],pings:[],cm:t.slice(0,7),cd:t,ownerPin:'0000',view:'Dashboard',pf:'all',mon:t.slice(0,7),pd:null}}
+function seed(){const t=today();S={n:0,people:[],entries:[],dbAttendance:[],dbAttendanceLoading:false,dbAttendanceError:'',leaves:[],loans:[],events:[],med:[],mrun:{},cars:[],pings:[],cm:t.slice(0,7),cd:t,ownerPin:'0000',view:'Dashboard',pf:'all',mon:t.slice(0,7),pd:null}}
 /* domain rules (BR-A, BR-L, BR-M) */
 const DE=(pid,d)=>S.entries.filter(e=>e.pid==pid&&dk(e.ts)==d&&(e.type=='in'||e.type=='out')).sort((a,b)=>a.ts-b.ts);
 function visits(pid,d){const v=[];let o=null;for(const e of DE(pid,d)){if(e.type=='in'){if(!o){o={in:e};v.push(o)}}else if(o){o.out=e;o=null}else v.push({out:e})}return v}
@@ -257,12 +257,24 @@ Dashboard(){const t=today(),ps=act(),c=counts(ps,t);
  return `<h1>Today · ${DF(t)}</h1><p class="sub">Cipher Plexus - Administrative Operations Overview - Attendance automatically captured from the biometric system.</p>
  <div class="pills"><span class="pill"><b>${c.in}</b> in</span><span class="pill"><b>${c.out}</b> out</span><span class="pill"><b>${c.yet}</b> yet to arrive</span><span class="pill"><b>${c.abs}</b> absent or on leave</span></div>
  ${ps.length?'':'<div class="empty"><strong>No personnel yet</strong>Add your first member of personnel to start tracking attendance.</div>'}<h2>Team Presence · Everyone Today · ${DY(t)}</h2><div class="card pad0"><table><tr><th>Name</th><th>Status</th></tr>${ps.map(p=>`<tr><td><span class="dot ${dc(p,t)}"></span>${esc(p.name)}</td><td>${cur(p,t).x}</td></tr>`).join('')}</table></div>${upNext()}<h2>Loans summary</h2>${loanTiles()}${patBlock()}`},
-Attendance(){const t=today(),ps=act(),c=counts(ps,t),days=[...Array(7)].map((_,i)=>add(t,i-6));
- return `<h1>Attendance</h1><p class="sub">Who is in, who is out, and the last seven days.</p>
- <div class="tiles"><div><b>${c.in}</b><span>In now</span></div><div><b>${c.out}</b><span>Gone out</span></div><div><b>${c.yet}</b><span>Not in yet</span></div><div><b>${c.abs}</b><span>Absent</span></div></div>
- <h2>Everyone today · ${DY(t)}</h2><div class="card pad0"><table><tr><th>Name</th><th>Status</th><th>First in</th><th>Latest out</th><th>Hours so far</th><th></th></tr>${ps.map(p=>{const vs=visits(p.id,t),f=vs.find(v=>v.in),l=[...vs].reverse().find(v=>v.out);const c=cur(p,t);return `<tr><td><span class="dot ${dc(p,t)}"></span>${esc(p.name)}</td><td>${c.x}</td><td${late(p,t)?' style="color:var(--warn)"':''}>${f?T(f.in.ts):'—'}</td><td>${l?T(l.out.ts):'—'}</td><td>${worked(p.id,t)?dur(worked(p.id,t)):'—'}</td><td>${openV(p.id,t)?`<button class="btn ghost sm" data-a="mark" data-p="${p.id}">Mark out</button>`:`<button class="btn primary sm" data-a="mark" data-p="${p.id}">Mark in</button>`}</td></tr>`}).join('')}</table></div>
- <h2>Last 7 days</h2><div class="card pad0"><table class="grid7"><tr><th></th>${days.map(d=>`<th>${DL(d)}</th>`).join('')}</tr>${ps.map(p=>`<tr><td>${esc(p.name)}</td>${days.map(d=>{const s=status(p,d),w=worked(p.id,d);return `<td class="c-${s}">${w?(w/36e5).toFixed(1)+'h':{leave:'Leave',noshow:'No-show',none:'—',off:'Off'}[s]||''}</td>`}).join('')}</tr>`).join('')}</table></div>
- <h2>Log</h2>${log(['in','out','absent'],S.pf)}`},
+Attendance(){
+ const rows=S.dbAttendance||[],t=today(),localDay=v=>{const d=new Date(v);return isNaN(d)?'':`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`},todayRows=rows.filter(r=>localDay(r.occurred_at)===t),people=S.people;
+ const personFor=id=>people.find(x=>x.dbId===id),nameFor=id=>{const p=personFor(id);return p?p.name:'Unknown employee'},employeeIdFor=id=>{const p=personFor(id);return p?(p.legacy_id??p.id??'—'):'—'};
+ const timeFor=v=>{const d=new Date(v);return isNaN(d)?'—':d.toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'})};
+ const lastByEmployee=new Map();
+ todayRows.slice().sort((a,b)=>Date.parse(a.occurred_at)-Date.parse(b.occurred_at)).forEach(r=>lastByEmployee.set(r.employee_id,r));
+ const ins=todayRows.filter(r=>r.entry_type==='in').length,outs=todayRows.filter(r=>r.entry_type==='out').length;
+ const gpsText=r=>(r.gps_latitude!=null&&r.gps_longitude!=null)?`${Number(r.gps_latitude).toFixed(6)}, ${Number(r.gps_longitude).toFixed(6)}`:'Not recorded';
+ const mapLink=r=>(r.gps_latitude!=null&&r.gps_longitude!=null)?`<a href="https://www.google.com/maps?q=${Number(r.gps_latitude)},${Number(r.gps_longitude)}" target="_blank" rel="noopener">View map</a>`:'—';
+ return `<h1>Attendance</h1><p class="sub">Attendance records submitted by employees through CPHRApp mobile and other approved sources.</p>
+ <div class="tiles"><div><b>${ins}</b><span>Check-ins today</span></div><div><b>${outs}</b><span>Check-outs today</span></div><div><b>${[...lastByEmployee.values()].filter(r=>r.entry_type==='in').length}</b><span>Currently checked in</span></div><div><b>${rows.length}</b><span>Records loaded</span></div></div>
+ <div class="row2"><span><b>Today's attendance · ${DY(t)}</b> <small style="color:var(--muted);font-weight:400">· ${cphrAttendanceRealtimeStatus==='live'?'● Live updates connected':'Live updates: '+esc(cphrAttendanceRealtimeStatus)+' · 30-second fallback'}</small></span><button class="btn ghost sm" data-a="attrefresh">↻ Refresh now</button></div>
+ ${S.dbAttendanceLoading?'<div class="card">Loading attendance records from Supabase…</div>':''}
+ ${S.dbAttendanceError?`<div class="card" style="color:var(--bad)">Could not load attendance: ${esc(S.dbAttendanceError)}</div>`:''}
+ <div class="card pad0"><table><tr><th>Employee ID</th><th>Employee</th><th>Last action</th><th>Time</th><th>Source</th></tr>${[...lastByEmployee.entries()].map(([id,r])=>`<tr><td>${esc(employeeIdFor(id))}</td><td>${esc(nameFor(id))}</td><td>${r.entry_type==='in'?'Checked in':'Checked out'}</td><td>${timeFor(r.occurred_at)}</td><td>${esc(r.source||'Legacy / unknown')}</td></tr>`).join('')||'<tr><td colspan="5">No attendance records found for today.</td></tr>'}</table></div>
+ <h2>Recent attendance records</h2><div class="card pad0"><table><tr><th>Employee ID</th><th>Employee</th><th>Action</th><th>Date & time</th><th>Source</th><th>GPS coordinates</th><th>Accuracy</th><th>Map</th></tr>${rows.slice(0,150).map(r=>`<tr><td>${esc(employeeIdFor(r.employee_id))}</td><td>${esc(nameFor(r.employee_id))}</td><td>${r.entry_type==='in'?'Check-in':r.entry_type==='out'?'Check-out':esc(r.entry_type)}</td><td>${timeFor(r.occurred_at)}</td><td>${esc(r.source||'Legacy / unknown')}</td><td>${gpsText(r)}</td><td>${r.gps_accuracy_m==null?'—':`${Number(r.gps_accuracy_m).toFixed(1)} m`}</td><td>${mapLink(r)}</td></tr>`).join('')||'<tr><td colspan="8">No records have been loaded.</td></tr>'}</table></div>
+ <p class="sub">This view is read-only. Attendance corrections will be added as a separate, audited administrator workflow.</p>`
+},
 Conduct(){return `<h1>Conduct</h1><p class="sub">Lapses and good deeds. Only you can see these.</p><div class="row2"><button class="btn primary" data-a="ent" data-x="lapse">Record a lapse</button><button class="btn ghost" data-a="ent" data-x="good">Record a good deed</button></div>${log(['lapse','good'],S.pf)}`},
 Leaves(){const t=today(),pend=S.leaves.filter(l=>l.status=='pending').sort((a,b)=>a.from.localeCompare(b.from)),done=S.leaves.filter(l=>l.status!='pending').sort((a,b)=>b.from.localeCompare(a.from)),y=t.slice(0,4);
  const lc=l=>`${esc(P(l.pid).name)} · ${DL(l.from)}${l.to!=l.from?' to '+DL(l.to):''} · ${wdays(l)} working day${wdays(l)==1?'':'s'} · ${l.type}${l.by=='staff'?'<span class="chip">Asked by staff</span>':''}<br><small>${esc(l.reason)}${l.note?' — Reply: '+esc(l.note):''}</small>`;
@@ -452,6 +464,40 @@ V.Live=livePage;
 
 ICONS.Live='<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>';
 const MENU=['Dashboard','Live','Attendance','Conduct','Leaves','Loans','Driving Duty','Calendar','Vipassana','Personnel'];ICONS['Driving Duty']='<path d="M3 16.5v-4l2.5-1 2-4h8l3 4 2.5 1v4h-2M6 16.5H3M16 16.5h-5.5M5.5 11.5h13"/><circle cx="8" cy="17" r="2"/><circle cx="16.5" cy="17" r="2"/>';ICONS.Calendar='<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>';
+let cphrAttendanceChannel=null;
+let cphrAttendanceRealtimeStatus='connecting';
+function ensureAttendanceRealtimeSubscription(){
+ if(cphrAttendanceChannel||!window.supabaseClient)return;
+ cphrAttendanceChannel=window.supabaseClient.channel('cphrapp-attendance-live')
+  .on('postgres_changes',{event:'*',schema:'public',table:'attendance_entries'},()=>{
+   if(!S.dbAttendanceLoading)refreshDatabaseAttendance();
+  })
+  .subscribe((status)=>{
+   cphrAttendanceRealtimeStatus=status==='SUBSCRIBED'?'live':status.toLowerCase().replaceAll('_',' ');
+   if(S.view==='Attendance')render();
+   if(status==='SUBSCRIBED'&&!S.dbAttendanceLoading)refreshDatabaseAttendance();
+   if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED'){
+    console.warn('Attendance realtime status:',status);
+   }
+  });
+}
+async function refreshDatabaseAttendance(){
+ if(!window.supabaseClient)return;
+ ensureAttendanceRealtimeSubscription();
+ S.dbAttendanceLoading=true;S.dbAttendanceError='';if(S.view==='Attendance')render();
+ try{
+  const {data,error}=await window.supabaseClient.from('attendance_entries')
+   .select('id,employee_id,entry_type,occurred_at,source,gps_latitude,gps_longitude,gps_accuracy_m,recorded_by,created_at')
+   .order('occurred_at',{ascending:false}).limit(500);
+  if(error)throw error;
+  S.dbAttendance=data||[];
+ }catch(error){S.dbAttendanceError=error.message||String(error);console.error('Attendance load failed:',error)}
+ finally{S.dbAttendanceLoading=false;if(S.view==='Attendance')render()}
+}
+// Refresh the Admin Attendance view every 30 seconds while it is open.
+// Also refresh when the browser tab becomes visible again.
+setInterval(()=>{if(S.view==='Attendance'&&!document.hidden&&!S.dbAttendanceLoading)refreshDatabaseAttendance()},30000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.view==='Attendance'&&!S.dbAttendanceLoading)refreshDatabaseAttendance()});
 function render(){const m=$('nav.menu');m.innerHTML=MENU.map(n=>`<button data-a="view" data-x="${n}"${S.view==n?' aria-current="page"':''}>${ic(n)}${n}${n=='Leaves'&&S.leaves.some(l=>l.status=='pending')?`<span class="badge">${S.leaves.filter(l=>l.status=='pending').length}</span>`:''}</button>`).join('');$('#main').innerHTML=V[S.view]()}
 /* forms */
 function mark(pid,self){const t=Date.now(),o=openV(pid,today()),e={id:uid(),pid:+pid,type:o?'out':'in',ts:t};if(self)e.self=true;S.entries.push(e);toast((o?'Marked out ':'Marked in ')+P(pid).name+' at '+T(t),()=>{S.entries=S.entries.filter(x=>x.id!=e.id);render()})}
@@ -505,7 +551,7 @@ const A={
  mreset(){delete S.mrun[ST.pid];sRender()},madd(){medForm(ST.pid)},
  sloc(){const p=ST.pid,rec=(ok,lat,lng)=>{S.pings.push({id:uid(),pid:p,ts:Date.now(),ok,lat,lng});toast(ok?'Location logged':'Logged: can’t confirm location');render()};
   if(!navigator.geolocation)return rec(false);navigator.geolocation.getCurrentPosition(x=>rec(true,x.coords.latitude,x.coords.longitude),()=>rec(false),{enableHighAccuracy:true,timeout:10000,maximumAge:0})},
- view(_,x){S.view=x;S.pd=null;S.pf='all';render()},close(){$('#dlg').close()},undo(){S.undo&&S.undo();$('#toast').classList.add('hidden')},
+ view(_,x){S.view=x;S.pd=null;S.pf='all';render();if(x==='Attendance')refreshDatabaseAttendance()},attrefresh(){refreshDatabaseAttendance()},close(){$('#dlg').close()},undo(){S.undo&&S.undo();$('#toast').classList.add('hidden')},
  mark(p){mark(p);render()},ent(p,x){entForm(x,p)},edit(p,x){editTimes(p,x)},pf(){},
  mon(_,x){const[y,m]=S.mon.split('-').map(Number),d=new Date(y,m-1+ +x,1),k=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');if(k<=today().slice(0,7)){S.mon=k;render()}},
  edel(id){ask('Delete this entry?',[],()=>{S.entries=S.entries.filter(e=>e.id!=id)},'Delete')},
@@ -606,6 +652,7 @@ async function enterAdminApp(session) {
     $('#app').classList.remove('hidden');
     $('#app .who b').textContent = user.email;
     render();
+    refreshDatabaseAttendance();
     return true;
 }
 
