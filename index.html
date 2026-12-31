@@ -121,16 +121,16 @@ th{font-weight:500;color:var(--muted)}
 .cphr-worklog-nav button:disabled{opacity:.35;cursor:default}
 .cphr-worklog-range{font-size:11px;color:var(--muted);white-space:nowrap}
 .cphr-worklog-scroll{overflow-x:auto;overscroll-behavior-inline:contain}
-.cphr-worklog-grid{display:grid;grid-template-columns:150px repeat(20,27px);column-gap:0;row-gap:3px;min-width:690px;align-items:center}
+.cphr-worklog-grid{display:grid;grid-template-columns:150px repeat(31,27px);column-gap:3px;row-gap:3px;min-width:max-content;align-items:center}
 .cphr-worklog-name{font-size:11px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:3px 5px;position:sticky;left:0;background:#fff;z-index:2}
 .cphr-worklog-date{font-size:9px;line-height:1.15;text-align:center;color:var(--muted);padding:3px 0;white-space:nowrap}
-.cphr-worklog-cell{width:27px;height:27px;min-width:27px;border-radius:0;border-right:1px solid rgba(255,255,255,.55);background:#f0f1f2;color:#73777c;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:650;font-variant-numeric:tabular-nums}
+.cphr-worklog-cell{width:27px;height:27px;min-width:27px;border-radius:3px;background:#f0f1f2;color:#73777c;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:650;font-variant-numeric:tabular-nums}
 .cphr-worklog-cell[data-level="1"]{background:#bfe8c8;color:#245d35}
 .cphr-worklog-cell[data-level="2"]{background:#267b43;color:#fff}
 .cphr-worklog-cell[data-level="3"]{background:#c96820;color:#fff}
 .cphr-worklog-cell[data-level="4"]{background:#a92727;color:#fff}
 .cphr-worklog-empty{padding:8px;color:var(--muted);font-size:12px}
-@media(max-width:600px){.cphr-worklog{padding:8px}.cphr-worklog-grid{grid-template-columns:118px repeat(20,27px)}.cphr-worklog-head h2{font-size:15px}}
+@media(max-width:600px){.cphr-worklog{padding:8px}.cphr-worklog-grid{grid-template-columns:118px repeat(31,27px)}.cphr-worklog-head h2{font-size:15px}}
 
 @media(max-width:1000px){.live-layout{grid-template-columns:1fr}#cphr-live-map{height:490px}}
 @media(max-width:600px){.live-stats{grid-template-columns:repeat(2,minmax(0,1fr))}main{padding:18px 14px}#cphr-live-map{height:420px}}
@@ -585,8 +585,9 @@ function focusCPHRPerson(pid){
 // the smaller Admin Attendance cache.
 let cphrWorklogOffset=0,cphrWorklogRows=[],cphrWorklogBusy=false,cphrWorklogLoadedKey='';
 function cphrWorklogDates(){
- const end=add(today(),-cphrWorklogOffset);
- return Array.from({length:20},(_,i)=>add(end,i-19));
+ const now=new Date(),base=new Date(now.getFullYear(),now.getMonth()-cphrWorklogOffset,1);
+ const year=base.getFullYear(),month=base.getMonth(),count=new Date(year,month+1,0).getDate();
+ return Array.from({length:count},(_,i)=>`${year}-${String(month+1).padStart(2,'0')}-${String(i+1).padStart(2,'0')}`);
 }
 function cphrWorklogLevel(hours){
  if(hours<=0)return 0;
@@ -623,7 +624,7 @@ function cphrWorklogRender(){
  if(!host)return;
  const dates=cphrWorklogDates(),totals=cphrWorklogBuildTotals(cphrWorklogRows,dates);
  const people=act().slice().sort((a,b)=>a.name.localeCompare(b.name,undefined,{sensitivity:'base'}));
- const dateHeader=dates.map(d=>`<div class="cphr-worklog-date" title="${DF(d)}">${d.slice(8,10)}<br>${d.slice(5,7)}</div>`).join('');
+ const dateHeader=dates.map(d=>`<div class="cphr-worklog-date" title="${DF(d)}">${String(Number(d.slice(8,10)))}</div>`).join('');
  const rows=people.map(p=>{
   const cells=dates.map(d=>{
    const h=totals.get(p.id+'|'+d)||0,level=cphrWorklogLevel(h);
@@ -631,8 +632,10 @@ function cphrWorklogRender(){
   }).join('');
   return `<div class="cphr-worklog-name" title="${esc(p.name)}">${esc(p.name)}</div>${cells}`;
  }).join('');
- host.innerHTML=`<div class="cphr-worklog-head"><h2>Workload Heatmap</h2><div class="cphr-worklog-nav"><button type="button" data-a="worklogprev" title="Show previous 20 days" aria-label="Previous 20 days">←</button><span class="cphr-worklog-range">${DL(dates[0])} – ${DL(dates[19])}</span><button type="button" data-a="worklognext" title="Show next 20 days" aria-label="Next 20 days"${cphrWorklogOffset===0?' disabled':''}>→</button></div></div>
- <div class="cphr-worklog-scroll"><div class="cphr-worklog-grid"><div class="cphr-worklog-date">Personnel</div>${dateHeader}${rows||'<div class="cphr-worklog-empty">No active personnel.</div>'}</div></div>`;
+ const monthLabel=new Date(Number(dates[0].slice(0,4)),Number(dates[0].slice(5,7))-1,1).toLocaleDateString('en-IN',{month:'long',year:'numeric'});
+ const gridColumns=`150px repeat(${dates.length},27px)`;
+ host.innerHTML=`<div class="cphr-worklog-head"><h2>Workload Heatmap</h2><div class="cphr-worklog-nav"><button type="button" data-a="worklogprev" title="Show previous month" aria-label="Previous month">←</button><span class="cphr-worklog-range">${monthLabel}</span><button type="button" data-a="worklognext" title="Show next month" aria-label="Next month"${cphrWorklogOffset===0?' disabled':''}>→</button></div></div>
+ <div class="cphr-worklog-scroll"><div class="cphr-worklog-grid" style="grid-template-columns:${gridColumns}"><div class="cphr-worklog-date">Personnel</div>${dateHeader}${rows||'<div class="cphr-worklog-empty">No active personnel.</div>'}</div></div>`;
 }
 async function cphrWorklogLoad(force=false){
  if(!window.supabaseClient||cphrWorklogBusy)return;
@@ -772,8 +775,8 @@ function entEdit(id){const e=S.entries.find(x=>x.id==id),ty=e.type,isT=ty=='in'|
  ask('Edit '+{in:'in time',out:'out time',lapse:'lapse',good:'good deed',absent:'absence'}[ty]+' · '+P(e.pid).name,[{k:'day',l:'Date',t:'date',v:dk(e.ts)},{k:'time',l:'Time',t:'time',v:hm(e.ts)},...(cats?[{k:'cat',l:ty=='absent'?'Kind':'Category',t:'select',o:sel(cats),v:e.cat}]:[]),...(ty=='lapse'?[{k:'sev',l:'Severity',t:'select',o:[[1,'1 Minor'],[2,'2 Moderate'],[3,'3 Serious']],v:e.sev}]:[]),...(isT?[]:[{k:'note',l:'Note (optional)',t:'area',v:e.note}])],o=>{const ts=at(o.day,o.time);if(!(ts<=Date.now()))return 'Enter a valid date and time that is not in the future.';e.ts=ts;e.edited=true;if(cats)e.cat=o.cat;if(ty=='lapse')e.sev=+o.sev;if(!isT)e.note=o.note;toast('Entry updated')})}
 const A={
  locate:pid=>focusCPHRPerson(pid),
- worklogprev(){cphrWorklogOffset+=20;cphrWorklogLoadedKey='';cphrWorklogLoad(true)},
- worklognext(){cphrWorklogOffset=Math.max(0,cphrWorklogOffset-20);cphrWorklogLoadedKey='';cphrWorklogLoad(true)},
+ worklogprev(){cphrWorklogOffset+=1;cphrWorklogLoadedKey='';cphrWorklogLoad(true)},
+ worklognext(){cphrWorklogOffset=Math.max(0,cphrWorklogOffset-1);cphrWorklogLoadedKey='';cphrWorklogLoad(true)},
  eedit(id){entEdit(id)},
  dnew(_,x){dutyForm(null,x)},enew(){evForm(null,S.cd)},cday(_,x){S.cd=x;S.cm=x.slice(0,7);render()},
  cmon(_,x){const[y,m]=S.cm.split('-').map(Number),d=new Date(y,m-1+ +x,1);S.cm=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');render()},
