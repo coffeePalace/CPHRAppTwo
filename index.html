@@ -129,6 +129,7 @@ th{font-weight:500;color:var(--muted)}
 .cphr-worklog-cell[data-level="2"]{background:#267b43;color:#fff}
 .cphr-worklog-cell[data-level="3"]{background:#c96820;color:#fff}
 .cphr-worklog-cell[data-level="4"]{background:#a92727;color:#fff}
+.cphr-worklog-cell[data-level="5"]{background:#111;color:#fff}
 .cphr-worklog-cell[data-leave="true"]{background:#fff;color:transparent;border:1px solid #e8e8e8}
 .cphr-worklog-empty{padding:8px;color:var(--muted);font-size:12px}
 @media(max-width:600px){.cphr-worklog{padding:8px}.cphr-worklog-grid{grid-template-columns:118px repeat(31,27px)}.cphr-worklog-head h2{font-size:15px}}
@@ -584,7 +585,7 @@ function focusCPHRPerson(pid){
 
 // 20-day employee attendance worklog. Fetches in pages to avoid relying on
 // the smaller Admin Attendance cache.
-let cphrWorklogOffset=0,cphrWorklogRows=[],cphrWorklogBusy=false,cphrWorklogLoadedKey='';
+let cphrWorklogOffset=0,cphrWorklogRows=[],cphrWorklogLapseKeys=new Set(),cphrWorklogBusy=false,cphrWorklogLoadedKey='';
 function cphrWorklogDates(){
  const now=new Date(),base=new Date(now.getFullYear(),now.getMonth()-cphrWorklogOffset,1);
  const year=base.getFullYear(),month=base.getMonth(),count=new Date(year,month+1,0).getDate();
@@ -628,11 +629,14 @@ function cphrWorklogRender(){
  const dateHeader=dates.map(d=>`<div class="cphr-worklog-date" title="${DF(d)}">${String(Number(d.slice(8,10)))}</div>`).join('');
  const rows=people.map(p=>{
   const cells=dates.map(d=>{
-   const h=totals.get(p.id+'|'+d)||0,level=cphrWorklogLevel(h);
+   const h=totals.get(p.id+'|'+d)||0;
+   const hasLapse=cphrWorklogLapseKeys.has(p.id+'|'+d);
    const onLeave=lvOn(p,d)||status(p,d)==='leave';
-   const leaveAttr=onLeave?' data-leave="true"':'';
-   const label=onLeave?'':(h>0?h.toFixed(1):'0');
-   const tip=onLeave?'On leave':`${h.toFixed(2)} hours logged`;
+   // Priority: lapse (black) overrides leave and all hour-based colours.
+   const level=hasLapse?5:cphrWorklogLevel(h);
+   const leaveAttr=onLeave&&!hasLapse?' data-leave="true"':'';
+   const label=hasLapse||onLeave?'':(h>0?h.toFixed(1):'0');
+   const tip=hasLapse?'Lapse recorded':onLeave?'On leave':`${h.toFixed(2)} hours logged`;
    return `<div class="cphr-worklog-cell" data-level="${level}"${leaveAttr} title="${esc(p.name)} · ${DF(d)} · ${tip}">${label}</div>`;
   }).join('');
   return `<div class="cphr-worklog-name" title="${esc(p.name)}">${esc(p.name)}</div>${cells}`;
@@ -644,27 +648,33 @@ function cphrWorklogRender(){
 }
 async function cphrWorklogLoad(force=false){
  if(!window.supabaseClient||cphrWorklogBusy)return;
- const dates=cphrWorklogDates(),key=dates[0]+'|'+dates[19];
+ const dates=cphrWorklogDates(),lastDate=dates[dates.length-1],key=dates[0]+'|'+lastDate;
  if(!force&&cphrWorklogLoadedKey===key){cphrWorklogRender();return}
  cphrWorklogBusy=true;
  const host=document.getElementById('cphr-worklog-content');
  if(host)host.innerHTML='<div class="cphr-worklog-empty">Loading attendance hours…</div>';
  try{
   const from=new Date(at(dates[0],'00:00')).toISOString();
-  const to=new Date(at(add(dates[19],1),'00:00')-1).toISOString();
+  const to=new Date(at(add(lastDate,1),'00:00')-1).toISOString();
   let all=[],fromIndex=0,pageSize=1000;
   while(true){
    const {data,error}=await window.supabaseClient.from('attendance_entries')
     .select('employee_id,entry_type,occurred_at')
     .gte('occurred_at',from).lte('occurred_at',to)
-    .in('entry_type',['in','out']).order('occurred_at',{ascending:true})
+    .in('entry_type',['in','out','lapse']).order('occurred_at',{ascending:true})
     .range(fromIndex,fromIndex+pageSize-1);
    if(error)throw error;
    all=all.concat(data||[]);
    if(!data||data.length<pageSize)break;
    fromIndex+=pageSize;
   }
-  cphrWorklogRows=all;cphrWorklogLoadedKey=key;
+  cphrWorklogRows=all;
+  cphrWorklogLapseKeys=new Set();
+  all.filter(r=>r.entry_type==='lapse').forEach(r=>{
+   const person=S.people.find(p=>p.dbId===r.employee_id);
+   if(person)cphrWorklogLapseKeys.add(person.id+'|'+dk(Date.parse(r.occurred_at)));
+  });
+  cphrWorklogLoadedKey=key;
   cphrWorklogRender();
  }catch(error){
   console.error('Could not load 20-day attendance worklog:',error);
