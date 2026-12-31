@@ -175,14 +175,26 @@ const WK=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'
 const LAPSE=['Late arrival','Left early','Skipped a task','Careless or damaged','Rude behaviour','Phone or distraction','Hygiene','Other'],GOOD=['Extra effort','Honesty','Took initiative','Helped in an emergency','Good with family','Quality work','Other'];
 let S;
 function seed(){const t=today();S={n:0,people:[],entries:[],dbAttendance:[],dbAttendanceLoading:false,dbAttendanceError:'',leaves:[],loans:[],events:[],med:[],mrun:{},cars:[],pings:[],cm:t.slice(0,7),cd:t,ownerPin:'0000',view:'Dashboard',pf:'all',mon:t.slice(0,7),pd:null}}
-/* domain rules (BR-A, BR-L, BR-M) */
-const DE=(pid,d)=>S.entries.filter(e=>e.pid==pid&&dk(e.ts)==d&&(e.type=='in'||e.type=='out')).sort((a,b)=>a.ts-b.ts);
+/* domain rules (BR-A, BR-L, BR-M)
+   Combine legacy browser attendance with Supabase attendance for status views.
+   Conduct entries remain in S.entries and are not replaced by this mapping.
+*/
+function attendanceFor(pid,d){
+ const local=S.entries.filter(e=>e.pid==pid&&dk(e.ts)==d&&(e.type==='in'||e.type==='out'));
+ const person=P(pid);
+ const remote=person?S.dbAttendance.filter(r=>r.employee_id===person.dbId&&dk(Date.parse(r.occurred_at))===d&&(r.entry_type==='in'||r.entry_type==='out')).map(r=>({id:'db:'+r.id,pid:person.id,type:r.entry_type,ts:Date.parse(r.occurred_at),source:r.source,gps_latitude:r.gps_latitude,gps_longitude:r.gps_longitude,gps_accuracy_m:r.gps_accuracy_m,_fromDb:true})):[];
+ // Prefer database records when available; avoid counting a matching local event twice.
+ const merged=[...local];
+ for(const r of remote){if(!merged.some(e=>e.type===r.type&&Math.abs(Number(e.ts)-r.ts)<5000))merged.push(r)}
+ return merged;
+}
+const DE=(pid,d)=>attendanceFor(pid,d).sort((a,b)=>a.ts-b.ts);
 function visits(pid,d){const v=[];let o=null;for(const e of DE(pid,d)){if(e.type=='in'){if(!o){o={in:e};v.push(o)}}else if(o){o.out=e;o=null}else v.push({out:e})}return v}
 const openV=(pid,d)=>{const v=visits(pid,d),l=v[v.length-1];return l&&l.in&&!l.out?l:null};
 const worked=(pid,d)=>visits(pid,d).reduce((s,v)=>s+(v.in&&v.out?v.out.ts-v.in.ts:v.in&&d==today()?Date.now()-v.in.ts:0),0);
 const late=(p,d)=>{const f=DE(p.id,d).find(e=>e.type=='in');return f?mn(hm(f.ts))>mn(p.ss)+10:false};
 const lvOn=(p,d)=>S.leaves.some(l=>l.pid==p.id&&l.status=='approved'&&l.from<=d&&d<=l.to);
-function status(p,d){const E=S.entries.filter(e=>e.pid==p.id&&dk(e.ts)==d),ab=E.find(e=>e.type=='absent');
+function status(p,d){const E=[...S.entries.filter(e=>e.pid==p.id&&dk(e.ts)==d&&e.type!=='in'&&e.type!=='out'),...attendanceFor(p.id,d)],ab=E.find(e=>e.type=='absent');
  if(ab)return ab.cat=="Didn't inform"?'noshow':'leave';if(E.some(e=>e.type=='in'))return late(p,d)?'late':'ontime';
  if(lvOn(p,d))return'leave';if(d>today())return'future';if(d<p.join)return'pre';if(offOn(p,d))return'off';return'none'}
 function wdays(l){const p=P(l.pid);let n=0;for(let d=l.from;d<=l.to;d=add(d,1))if(!offOn(p,d))n++;return n}
@@ -474,7 +486,7 @@ function ensureAttendanceRealtimeSubscription(){
   })
   .subscribe((status)=>{
    cphrAttendanceRealtimeStatus=status==='SUBSCRIBED'?'live':status.toLowerCase().replaceAll('_',' ');
-   if(S.view==='Attendance')render();
+   if(S.view==='Attendance'||S.view==='Dashboard'||S.view==='Live')render();
    if(status==='SUBSCRIBED'&&!S.dbAttendanceLoading)refreshDatabaseAttendance();
    if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED'){
     console.warn('Attendance realtime status:',status);
@@ -492,7 +504,7 @@ async function refreshDatabaseAttendance(){
   if(error)throw error;
   S.dbAttendance=data||[];
  }catch(error){S.dbAttendanceError=error.message||String(error);console.error('Attendance load failed:',error)}
- finally{S.dbAttendanceLoading=false;if(S.view==='Attendance')render()}
+ finally{S.dbAttendanceLoading=false;if(['Attendance','Dashboard','Live'].includes(S.view))render()}
 }
 // Refresh the Admin Attendance view every 30 seconds while it is open.
 // Also refresh when the browser tab becomes visible again.
