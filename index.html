@@ -359,7 +359,7 @@ Personnel(){const m=S.mon.slice(0,7);if(S.pd){const p=P(S.pd),s=stats(p,m),[y,mo
 */
 const GOOGLE_MAPS_API_KEY='AIzaSyDsikQfO0D828sazX79VDpJl8QOOktEsGM';
 let cphrLiveMap=null,cphrLiveMarkers=[],cphrLiveInfo=null,cphrMapsLoading=false,cphrMapsReady=false;
-let cphrLiveMapElement=null,cphrLiveViewportInitialized=false,cphrLiveSelectedPid=null,cphrLiveSavedCenter=null,cphrLiveSavedZoom=null;
+let cphrLiveMapElement=null,cphrLiveViewportInitialized=false,cphrLiveSelectedPid=null,cphrLiveSavedCenter=null,cphrLiveSavedZoom=null,cphrLivePendingFocusPid=null;
 function liveStatus(p){
  const c=cur(p,today());
  if(c.k==='in')return {label:'Signed in',cls:'in',fill:'#2f9b59'};
@@ -480,6 +480,17 @@ function renderCPHRLiveMap(){
    if(located.length===1)google.maps.event.addListenerOnce(cphrLiveMap,'idle',()=>cphrLiveMap.setZoom(14));
    cphrLiveViewportInitialized=true;
  }
+ const focusPid=cphrLivePendingFocusPid;
+ if(focusPid!==null && focusPid!==undefined){
+   const target=cphrLiveMarkers.find(m=>String(m._cphrPid)===String(focusPid));
+   if(target){
+     cphrLivePendingFocusPid=null;
+     cphrLiveSelectedPid=focusPid;
+     cphrLiveMap.panTo(target.getPosition());
+     cphrLiveMap.setZoom(16);
+     google.maps.event.trigger(target,'click');
+   }
+ }
  const selected=cphrLiveSelectedPid&&cphrLiveMarkers.find(m=>String(m._cphrPid)===String(cphrLiveSelectedPid));
  if(selected && cphrLiveInfo && cphrLiveInfo.getMap()){
    // Keep the selected person's latest marker/info available, but do not
@@ -494,11 +505,33 @@ function liveGpsAge(ts){
   `GPS: ${new Date(ts).toLocaleString('en-IN',{timeZone:TZ,weekday:'long',day:'numeric',month:'long',year:'numeric',hour:'numeric',minute:'2-digit'})}`;
 }
 function focusCPHRPerson(pid){
- const marker=cphrLiveMarkers.find(m=>String(m._cphrPid)===String(pid));
- if(!marker||!cphrLiveMap){toast('No GPS location is available for this person yet.');return}
+ // Keep the requested employee pending if the map or its markers are still
+ // loading. renderCPHRLiveMap() will complete the focus as soon as the marker
+ // becomes available.
  cphrLiveSelectedPid=pid;
- cphrLiveMap.panTo(marker.getPosition());cphrLiveMap.setZoom(16);
- google.maps.event.trigger(marker,'click');
+ const marker=cphrLiveMarkers.find(m=>String(m._cphrPid)===String(pid));
+ if(marker && cphrLiveMap){
+   cphrLiveMap.panTo(marker.getPosition());
+   cphrLiveMap.setZoom(16);
+   google.maps.event.trigger(marker,'click');
+   return;
+ }
+ const row=livePeopleData().find(x=>String(x.p.id)===String(pid));
+ const ping=row&&row.ping;
+ if(ping && Number.isFinite(Number(ping.lat)) && Number.isFinite(Number(ping.lng))){
+   if(cphrLiveMap){
+     cphrLiveMap.panTo({lat:Number(ping.lat),lng:Number(ping.lng)});
+     cphrLiveMap.setZoom(16);
+   }
+   cphrLivePendingFocusPid=pid;
+   if(cphrMapsReady)renderCPHRLiveMap();
+   else loadCPHRGoogleMaps();
+   return;
+ }
+ // A location refresh may still be in progress. Queue the click once and
+ // retry after the next Supabase location response.
+ if(cphrLocationRefreshBusy){cphrLivePendingFocusPid=pid;return;}
+ toast('No GPS location is available for this person yet.');
 }
 function livePage(){
  const rows=livePeopleData(),located=rows.filter(x=>x.ping),c={in:0,out:0,leave:0,wait:0};
