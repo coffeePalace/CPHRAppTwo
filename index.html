@@ -359,6 +359,7 @@ Personnel(){const m=S.mon.slice(0,7);if(S.pd){const p=P(S.pd),s=stats(p,m),[y,mo
 */
 const GOOGLE_MAPS_API_KEY='AIzaSyDsikQfO0D828sazX79VDpJl8QOOktEsGM';
 let cphrLiveMap=null,cphrLiveMarkers=[],cphrLiveInfo=null,cphrMapsLoading=false,cphrMapsReady=false;
+let cphrLiveMapElement=null,cphrLiveViewportInitialized=false,cphrLiveSelectedPid=null,cphrLiveSavedCenter=null,cphrLiveSavedZoom=null;
 function liveStatus(p){
  const c=cur(p,today());
  if(c.k==='in')return {label:'Signed in',cls:'in',fill:'#2f9b59'};
@@ -438,15 +439,22 @@ function renderCPHRLiveMap(){
  const el=document.getElementById('cphr-live-map');
  if(!el||!window.google||!google.maps)return;
  const rows=livePeopleData(),located=rows.filter(x=>x.ping);
- if(!cphrLiveMap){
-   cphrLiveMap=new google.maps.Map(el,{center:{lat:19.076,lng:72.8777},zoom:11,mapTypeControl:false,streetViewControl:false,fullscreenControl:true});
-   cphrLiveInfo=new google.maps.InfoWindow();
- }else{
-   cphrLiveMarkers.forEach(m=>m.setMap(null));cphrLiveMarkers=[];
+ // The Live page can be re-rendered when attendance changes. Rebind the map
+ // to the new DOM element while preserving the user's current viewport.
+ if(cphrLiveMap && cphrLiveMapElement!==el){
+   const center=cphrLiveMap.getCenter();
+   if(center)cphrLiveSavedCenter={lat:center.lat(),lng:center.lng()};
+   cphrLiveSavedZoom=cphrLiveMap.getZoom();
+   cphrLiveMap=null;cphrLiveInfo=null;cphrLiveMarkers=[];
  }
+ if(!cphrLiveMap){
+   cphrLiveMap=new google.maps.Map(el,{center:cphrLiveSavedCenter||{lat:19.076,lng:72.8777},zoom:cphrLiveSavedZoom??11,mapTypeControl:false,streetViewControl:false,fullscreenControl:true});
+   cphrLiveMapElement=el;
+   cphrLiveInfo=new google.maps.InfoWindow();
+ }
+ cphrLiveMarkers.forEach(m=>m.setMap(null));cphrLiveMarkers=[];
  if(!located.length){
    liveMapMessage('No GPS locations have been received yet. Once an employee device shares its location, it will appear here.');
-   cphrLiveMap=null;cphrLiveInfo=null;cphrLiveMarkers=[];
    return;
  }
  const bounds=new google.maps.LatLngBounds();
@@ -458,13 +466,26 @@ function renderCPHRLiveMap(){
    });
    marker._cphrPid=p.id;
    marker.addListener('click',()=>{
+     cphrLiveSelectedPid=p.id;
      cphrLiveInfo.setContent(`<div style="font-family:Arial,sans-serif;min-width:170px"><b>${esc(p.name)}</b><br>${esc(p.role)}<br><b>${status.label}</b><br><small>Last location recorded: ${new Date(ping.ts).toLocaleString('en-IN',{timeZone:TZ})}</small></div>`);
      cphrLiveInfo.open({map:cphrLiveMap,anchor:marker});
    });
    cphrLiveMarkers.push(marker);bounds.extend(pos);
  });
- cphrLiveMap.fitBounds(bounds);
- if(located.length===1)cphrLiveMap.setZoom(14);
+ // Fit all employees only on the first successful location load. Later GPS
+ // updates replace marker positions without moving the map away from the area
+ // the administrator is currently inspecting.
+ if(!cphrLiveViewportInitialized && !cphrLiveSavedCenter){
+   cphrLiveMap.fitBounds(bounds);
+   if(located.length===1)google.maps.event.addListenerOnce(cphrLiveMap,'idle',()=>cphrLiveMap.setZoom(14));
+   cphrLiveViewportInitialized=true;
+ }
+ const selected=cphrLiveSelectedPid&&cphrLiveMarkers.find(m=>String(m._cphrPid)===String(cphrLiveSelectedPid));
+ if(selected && cphrLiveInfo && cphrLiveInfo.getMap()){
+   // Keep the selected person's latest marker/info available, but do not
+   // change the current map center or zoom during background refreshes.
+   cphrLiveInfo.open({map:cphrLiveMap,anchor:selected});
+ }
 }
 function liveGpsAge(ts){
  if(!ts)return 'No GPS record';
@@ -474,12 +495,12 @@ function liveGpsAge(ts){
 }
 function focusCPHRPerson(pid){
  const marker=cphrLiveMarkers.find(m=>String(m._cphrPid)===String(pid));
- if(!marker||!cphrLiveMap){toast('No GPS location is available for this person.');return}
+ if(!marker||!cphrLiveMap){toast('No GPS location is available for this person yet.');return}
+ cphrLiveSelectedPid=pid;
  cphrLiveMap.panTo(marker.getPosition());cphrLiveMap.setZoom(16);
  google.maps.event.trigger(marker,'click');
 }
 function livePage(){
- cphrLiveMap=null;cphrLiveMarkers=[];cphrLiveInfo=null;
  const rows=livePeopleData(),located=rows.filter(x=>x.ping),c={in:0,out:0,leave:0,wait:0};
  rows.forEach(x=>c[x.status.cls]++);
  const signed=rows.filter(x=>x.status.cls==='in');
@@ -524,7 +545,7 @@ function ensureAttendanceRealtimeSubscription(){
   })
   .subscribe((status)=>{
    cphrAttendanceRealtimeStatus=status==='SUBSCRIBED'?'live':status.toLowerCase().replaceAll('_',' ');
-   if(S.view==='Attendance'||S.view==='Dashboard'||S.view==='Live')render();
+   if(S.view==='Attendance'||S.view==='Dashboard')render();
    if(status==='SUBSCRIBED'&&!S.dbAttendanceLoading)refreshDatabaseAttendance();
    if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED'){
     console.warn('Attendance realtime status:',status);
@@ -542,7 +563,7 @@ async function refreshDatabaseAttendance(){
   if(error)throw error;
   S.dbAttendance=data||[];
  }catch(error){S.dbAttendanceError=error.message||String(error);console.error('Attendance load failed:',error)}
- finally{S.dbAttendanceLoading=false;if(['Attendance','Dashboard','Live'].includes(S.view))render()}
+ finally{S.dbAttendanceLoading=false;if(['Attendance','Dashboard'].includes(S.view))render()}
 }
 // Refresh the Admin Attendance view every 30 seconds while it is open.
 // Also refresh when the browser tab becomes visible again.
