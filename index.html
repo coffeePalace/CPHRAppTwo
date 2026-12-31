@@ -129,6 +129,24 @@ dialog .acts{justify-content:flex-end}
 .keys{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.keys button{height:70px;font-size:28px;border-radius:16px;border:1px solid var(--line);background:#fff;cursor:pointer}
 .dots{text-align:center;font-size:40px;letter-spacing:12px;height:50px}
 @media(max-width:900px){#login{grid-template-columns:1fr}#app{grid-template-columns:190px 1fr}main{padding:20px}.tiles{grid-template-columns:1fr 1fr}}
+
+/* Live personnel compact hierarchy */
+.live-stats{gap:8px}
+.live-stat{padding:7px 10px;border-radius:9px}
+.live-stat b{display:flex;align-items:baseline;gap:7px;font-size:19px;white-space:nowrap}
+.live-stat b span{font-size:12px;font-weight:500;color:var(--muted)}
+.live-list{gap:7px}
+.live-group-title{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);padding:10px 2px 2px}
+.live-person{cursor:pointer;padding:9px 11px;transition:border-color .15s,background .15s}
+.live-person:hover,.live-person:focus{border-color:var(--accent);background:#f7fbff;outline:none}
+.live-person-info{width:100%}
+.live-person-line{display:flex;align-items:baseline;gap:4px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.live-person-line b{display:inline;font-size:14px;flex:0 0 auto}
+.live-person-line span{font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis}
+.live-person-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px}
+.live-person .lastloc{margin:0}
+.live-person-meta>span:first-child{font-size:11px;color:var(--muted);min-width:0;overflow-wrap:anywhere}
+.live-state{font-size:10px;padding:3px 7px}
 </style>
 </head>
 <body>
@@ -438,6 +456,7 @@ function renderCPHRLiveMap(){
      map:cphrLiveMap,position:pos,title:p.name,
      icon:{url:liveMarkerSvg(p,status.fill),scaledSize:new google.maps.Size(48,57),anchor:new google.maps.Point(24,55)}
    });
+   marker._cphrPid=p.id;
    marker.addListener('click',()=>{
      cphrLiveInfo.setContent(`<div style="font-family:Arial,sans-serif;min-width:170px"><b>${esc(p.name)}</b><br>${esc(p.role)}<br><b>${status.label}</b><br><small>Last location recorded: ${new Date(ping.ts).toLocaleString('en-IN',{timeZone:TZ})}</small></div>`);
      cphrLiveInfo.open({map:cphrLiveMap,anchor:marker});
@@ -447,19 +466,36 @@ function renderCPHRLiveMap(){
  cphrLiveMap.fitBounds(bounds);
  if(located.length===1)cphrLiveMap.setZoom(14);
 }
+function liveGpsAge(ts){
+ if(!ts)return 'No GPS record';
+ const mins=Math.max(0,Math.floor((Date.now()-ts)/60000));
+ return mins<=59?`GPS: ${mins===0?'just now':mins+' min'+(mins===1?'':'s')+' ago'}`:
+  `GPS: ${new Date(ts).toLocaleString('en-IN',{timeZone:TZ,weekday:'long',day:'numeric',month:'long',year:'numeric',hour:'numeric',minute:'2-digit'})}`;
+}
+function focusCPHRPerson(pid){
+ const marker=cphrLiveMarkers.find(m=>String(m._cphrPid)===String(pid));
+ if(!marker||!cphrLiveMap){toast('No GPS location is available for this person.');return}
+ cphrLiveMap.panTo(marker.getPosition());cphrLiveMap.setZoom(16);
+ google.maps.event.trigger(marker,'click');
+}
 function livePage(){
  cphrLiveMap=null;cphrLiveMarkers=[];cphrLiveInfo=null;
  const rows=livePeopleData(),located=rows.filter(x=>x.ping),c={in:0,out:0,leave:0,wait:0};
  rows.forEach(x=>c[x.status.cls]++);
+ const signed=rows.filter(x=>x.status.cls==='in');
+ const leave=rows.filter(x=>x.status.cls==='leave');
+ const other=rows.filter(x=>x.status.cls!=='in'&&x.status.cls!=='leave');
+ const personRows=list=>list.map(({p,status,ping})=>`<div class="live-person" role="button" tabindex="0" onclick="focusCPHRPerson('${esc(p.id)}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();focusCPHRPerson('${esc(p.id)}')}"><div class="live-person-info"><div class="live-person-line"><b>${esc(p.name)}</b><span>, ${esc(p.role)}</span></div><div class="live-person-meta"><span>${esc(liveGpsAge(ping&&ping.ts))}</span><span class="live-state ${status.cls}">${status.label}</span></div></div></div>`).join('');
  setTimeout(()=>{loadCPHRGoogleMaps();subscribeCPHRLocations();refreshCPHRLocations()},0);
+ const longDate=new Date().toLocaleDateString('en-IN',{timeZone:TZ,weekday:'long',day:'numeric',month:'long',year:'numeric'});
  return `<h1>Live movement and reconnaissance interface</h1>
  <p class="sub">Real-time Command and Control and situational awareness system.</p>
- <div class="live-key-note">Page auto-refreshes every 30s. Verify location timestamp before action.</div>
+ <div class="live-key-note">${longDate} · Page auto-refreshes every 30s. Verify location timestamp before action.</div>
  <div class="live-stats">
-  <div class="live-stat"><b>${c.in}</b><span>Signed in</span></div>
-  <div class="live-stat"><b>${c.wait}</b><span>Not signed in / off</span></div>
-  <div class="live-stat"><b>${c.out}</b><span>Signed out</span></div>
-  <div class="live-stat"><b>${c.leave}</b><span>Sick / leave</span></div>
+  <div class="live-stat"><b>${c.in} <span>Signed in</span></b></div>
+  <div class="live-stat"><b>${c.wait} <span>Not signed in / off</span></b></div>
+  <div class="live-stat"><b>${c.out} <span>Signed out</span></b></div>
+  <div class="live-stat"><b>${c.leave} <span>Sick / leave</span></b></div>
  </div>
  <div class="live-layout">
   <section class="card live-map-card">
@@ -468,7 +504,9 @@ function livePage(){
    <div class="live-map-note">Green: signed in · Blue: signed out · Yellow: leave/absent · Grey: not signed in or weekly off. Grey employees without a GPS record will not have a map marker.</div>
   </section>
   <section><h2 style="margin-top:0">Personnel</h2><div class="live-list">
-   ${rows.map(({p,status,ping})=>`<div class="live-person"><div class="av">${esc((p.name||'?').split(/\\s+/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase())}</div><div class="live-person-info"><b>${esc(p.name)}</b><small>${esc(p.role)}</small><div class="lastloc">${ping?'Last GPS: '+new Date(ping.ts).toLocaleString('en-IN',{timeZone:TZ}):'No GPS record available'}</div></div><span class="live-state ${status.cls}">${status.label}</span></div>`).join('')||'<div class="empty">No active personnel.</div>'}
+   <div class="live-group-title">Signed in (${signed.length})</div>${personRows(signed)||'<div class="empty">No one is currently signed in.</div>'}
+   <div class="live-group-title">Sick / on leave (${leave.length})</div>${personRows(leave)||'<div class="empty">No one is currently on leave.</div>'}
+   <div class="live-group-title">Not signed in / signed out (${other.length})</div>${personRows(other)||'<div class="empty">No other personnel.</div>'}
   </div></section>
  </div>`;
 }
