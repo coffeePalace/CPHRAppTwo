@@ -90,8 +90,8 @@ th{font-weight:500;color:var(--muted)}
 .empty{background:var(--card);border:1px dashed var(--s3);border-radius:16px;padding:40px;color:var(--muted);max-width:640px}
 .empty strong{display:block;font-family:var(--serif);color:var(--ink);font-size:26px}
 .live-layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(280px,.8fr);gap:16px;align-items:start}
-.live-map-card{padding:0;overflow:hidden}
-#cphr-live-map{height:590px;width:100%;background:#e8edf2}
+.live-map-card{padding:0;overflow:hidden;border:1px solid #c8d3df;border-radius:16px;box-shadow:0 8px 24px rgba(23,43,77,.10),inset 0 0 0 1px rgba(255,255,255,.85);background:linear-gradient(145deg,#f8fbff,#e8eef5)}
+#cphr-live-map{height:590px;width:100%;background:#e8edf2;border:4px solid #f4f7fb;border-radius:15px;box-sizing:border-box}
 .live-map-head{padding:16px 18px 0}
 .live-list{display:flex;flex-direction:column;gap:9px}
 .live-person{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px}
@@ -121,19 +121,16 @@ th{font-weight:500;color:var(--muted)}
 .cphr-worklog-nav button:disabled{opacity:.35;cursor:default}
 .cphr-worklog-range{font-size:11px;color:var(--muted);white-space:nowrap}
 .cphr-worklog-scroll{overflow-x:auto;overscroll-behavior-inline:contain}
-.cphr-worklog-grid{display:grid;grid-template-columns:150px repeat(20,minmax(37px,1fr));gap:3px;min-width:930px;align-items:center}
+.cphr-worklog-grid{display:grid;grid-template-columns:150px repeat(20,27px);column-gap:0;row-gap:3px;min-width:690px;align-items:center}
 .cphr-worklog-name{font-size:11px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:3px 5px;position:sticky;left:0;background:#fff;z-index:2}
 .cphr-worklog-date{font-size:9px;line-height:1.15;text-align:center;color:var(--muted);padding:3px 0;white-space:nowrap}
-.cphr-worklog-cell{height:27px;min-width:0;border-radius:4px;background:#f0f1f2;color:#73777c;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:650;font-variant-numeric:tabular-nums}
+.cphr-worklog-cell{width:27px;height:27px;min-width:27px;border-radius:0;border-right:1px solid rgba(255,255,255,.55);background:#f0f1f2;color:#73777c;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:650;font-variant-numeric:tabular-nums}
 .cphr-worklog-cell[data-level="1"]{background:#bfe8c8;color:#245d35}
 .cphr-worklog-cell[data-level="2"]{background:#267b43;color:#fff}
 .cphr-worklog-cell[data-level="3"]{background:#c96820;color:#fff}
 .cphr-worklog-cell[data-level="4"]{background:#a92727;color:#fff}
-.cphr-worklog-legend{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:7px;font-size:10px;color:var(--muted)}
-.cphr-worklog-legend span{display:inline-flex;align-items:center;gap:4px}
-.cphr-worklog-swatch{width:10px;height:10px;border-radius:2px;display:inline-block}
 .cphr-worklog-empty{padding:8px;color:var(--muted);font-size:12px}
-@media(max-width:600px){.cphr-worklog{padding:8px}.cphr-worklog-grid{grid-template-columns:118px repeat(20,37px)}.cphr-worklog-head h2{font-size:15px}}
+@media(max-width:600px){.cphr-worklog{padding:8px}.cphr-worklog-grid{grid-template-columns:118px repeat(20,27px)}.cphr-worklog-head h2{font-size:15px}}
 
 @media(max-width:1000px){.live-layout{grid-template-columns:1fr}#cphr-live-map{height:490px}}
 @media(max-width:600px){.live-stats{grid-template-columns:repeat(2,minmax(0,1fr))}main{padding:18px 14px}#cphr-live-map{height:420px}}
@@ -634,9 +631,8 @@ function cphrWorklogRender(){
   }).join('');
   return `<div class="cphr-worklog-name" title="${esc(p.name)}">${esc(p.name)}</div>${cells}`;
  }).join('');
- host.innerHTML=`<div class="cphr-worklog-head"><h2>Daily hours logged</h2><div class="cphr-worklog-nav"><button type="button" data-a="worklogprev" title="Show previous 20 days" aria-label="Previous 20 days">←</button><span class="cphr-worklog-range">${DL(dates[0])} – ${DL(dates[19])}</span><button type="button" data-a="worklognext" title="Show next 20 days" aria-label="Next 20 days"${cphrWorklogOffset===0?' disabled':''}>→</button></div></div>
- <div class="cphr-worklog-scroll"><div class="cphr-worklog-grid"><div class="cphr-worklog-date">Personnel</div>${dateHeader}${rows||'<div class="cphr-worklog-empty">No active personnel.</div>'}</div></div>
- <div class="cphr-worklog-legend"><span><i class="cphr-worklog-swatch" style="background:#bfe8c8"></i>Up to 8h</span><span><i class="cphr-worklog-swatch" style="background:#267b43"></i>Over 8–10h</span><span><i class="cphr-worklog-swatch" style="background:#c96820"></i>Over 10–12h</span><span><i class="cphr-worklog-swatch" style="background:#a92727"></i>Over 12h</span></div>`;
+ host.innerHTML=`<div class="cphr-worklog-head"><h2>Workload Heatmap</h2><div class="cphr-worklog-nav"><button type="button" data-a="worklogprev" title="Show previous 20 days" aria-label="Previous 20 days">←</button><span class="cphr-worklog-range">${DL(dates[0])} – ${DL(dates[19])}</span><button type="button" data-a="worklognext" title="Show next 20 days" aria-label="Next 20 days"${cphrWorklogOffset===0?' disabled':''}>→</button></div></div>
+ <div class="cphr-worklog-scroll"><div class="cphr-worklog-grid"><div class="cphr-worklog-date">Personnel</div>${dateHeader}${rows||'<div class="cphr-worklog-empty">No active personnel.</div>'}</div></div>`;
 }
 async function cphrWorklogLoad(force=false){
  if(!window.supabaseClient||cphrWorklogBusy)return;
@@ -688,7 +684,6 @@ function livePage(){
  <div class="live-layout">
   <section class="card live-map-card">
    <div id="cphr-live-map" role="region" aria-label="Employee location map"><div style="padding:24px;color:#5d6670">Loading Google Maps…</div></div>
-   <div class="live-map-note">Green: signed in · Blue: signed out · Yellow: leave/absent · Grey: not signed in or weekly off. Grey employees without a GPS record will not have a map marker.</div>
   </section>
   <section><h2 style="margin-top:0">Personnel</h2><div class="live-list">
    <div class="live-group-title">Signed in (${signed.length})</div>${personRows(signed)||'<div class="empty">No one is currently signed in.</div>'}
