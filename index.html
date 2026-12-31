@@ -124,11 +124,12 @@ th{font-weight:500;color:var(--muted)}
 .cphr-worklog-grid{display:grid;grid-template-columns:150px repeat(31,27px);column-gap:3px;row-gap:3px;min-width:max-content;align-items:center}
 .cphr-worklog-name{font-size:11px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:3px 5px;position:sticky;left:0;background:#fff;z-index:2}
 .cphr-worklog-date{font-size:9px;line-height:1.15;text-align:center;color:var(--muted);padding:3px 0;white-space:nowrap}
-.cphr-worklog-cell{width:27px;height:27px;min-width:27px;border-radius:3px;background:#f0f1f2;color:#73777c;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:650;font-variant-numeric:tabular-nums}
+.cphr-worklog-cell{width:27px;height:27px;min-width:27px;border-radius:3px;background:#fff2b8;color:#78621b;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:650;font-variant-numeric:tabular-nums}
 .cphr-worklog-cell[data-level="1"]{background:#bfe8c8;color:#245d35}
 .cphr-worklog-cell[data-level="2"]{background:#267b43;color:#fff}
 .cphr-worklog-cell[data-level="3"]{background:#c96820;color:#fff}
 .cphr-worklog-cell[data-level="4"]{background:#a92727;color:#fff}
+.cphr-worklog-cell[data-leave="true"]{background:#fff;color:transparent;border:1px solid #e8e8e8}
 .cphr-worklog-empty{padding:8px;color:var(--muted);font-size:12px}
 @media(max-width:600px){.cphr-worklog{padding:8px}.cphr-worklog-grid{grid-template-columns:118px repeat(31,27px)}.cphr-worklog-head h2{font-size:15px}}
 
@@ -590,7 +591,7 @@ function cphrWorklogDates(){
  return Array.from({length:count},(_,i)=>`${year}-${String(month+1).padStart(2,'0')}-${String(i+1).padStart(2,'0')}`);
 }
 function cphrWorklogLevel(hours){
- if(hours<=0)return 0;
+ if(hours<1)return 0;
  if(hours<=8)return 1;
  if(hours<=10)return 2;
  if(hours<=12)return 3;
@@ -628,7 +629,11 @@ function cphrWorklogRender(){
  const rows=people.map(p=>{
   const cells=dates.map(d=>{
    const h=totals.get(p.id+'|'+d)||0,level=cphrWorklogLevel(h);
-   return `<div class="cphr-worklog-cell" data-level="${level}" title="${esc(p.name)} · ${DF(d)} · ${h.toFixed(2)} hours">${h>0?h.toFixed(1):'—'}</div>`;
+   const onLeave=lvOn(p,d)||status(p,d)==='leave';
+   const leaveAttr=onLeave?' data-leave="true"':'';
+   const label=onLeave?'':(h>0?h.toFixed(1):'0');
+   const tip=onLeave?'On leave':`${h.toFixed(2)} hours logged`;
+   return `<div class="cphr-worklog-cell" data-level="${level}"${leaveAttr} title="${esc(p.name)} · ${DF(d)} · ${tip}">${label}</div>`;
   }).join('');
   return `<div class="cphr-worklog-name" title="${esc(p.name)}">${esc(p.name)}</div>${cells}`;
  }).join('');
