@@ -961,7 +961,7 @@ const A={
 /* staff mode (BR-P) */
 let ST={},idle;
 function bump(){clearTimeout(idle);if(ST.pid)idle=setTimeout(()=>{ST.pid=ST.sel=null;ST.pin='';sRender()},90000)}
-function sRender(){const el=$('#staff');if(el.classList.contains('hidden'))return;const t=today(),ex='<button class="link" data-a="sexit">Leave staff mode (owner PIN)</button>';
+function sRender(){const el=$('#staff');if(!el||el.classList.contains('hidden'))return;const t=today(),ex='<button class="link" data-a="sexit">Leave staff mode (owner PIN)</button>';
  if(!ST.sel){el.innerHTML=`<h1>Who is this?</h1>${act().map(p=>`<button class="card" style="text-align:left;font-size:20px;${p.pin?'cursor:pointer':'opacity:.5'}" ${p.pin?`data-a="spick" data-p="${p.id}"`:'disabled'}>${esc(p.name)} <small>${p.pin?esc(p.role):'No PIN yet'}</small></button>`).join('')}${ex}`;return}
  if(!ST.pid){const lk=ST.lock[ST.sel]>Date.now();el.innerHTML=`<h1>Enter your PIN</h1><div class="dots">${'●'.repeat(ST.pin.length)}${'○'.repeat(4-ST.pin.length)}</div><p class="err" style="text-align:center">${ST.msg||''}</p><div class="keys">${[1,2,3,4,5,6,7,8,9,'Clear',0,'Del'].map(k=>`<button data-a="key" data-x="${k}"${lk?' disabled':''}>${k}</button>`).join('')}</div><button class="link" data-a="sback">‹ Back</button>`;return}
  const p=P(ST.pid),c=cur(p,t),o=openV(p.id,t),ls=S.leaves.filter(l=>l.pid==p.id).sort((a,b)=>b.from.localeCompare(a.from)).slice(0,5),lo=S.loans.filter(l=>l.pid==p.id&&lleft(l)>0),y=t.slice(0,4);
