@@ -682,7 +682,7 @@ function cphrPersonWorklogHtml(p){
   const tip=lapse?'Lapse recorded':leave?'On leave':`${h.toFixed(2)} hours worked`;
   return `<div class="cphr-person-worklog-cell cphr-worklog-cell" data-level="${level}"${leave&&!lapse?' data-leave="true"':''} title="${DF(d)} · ${tip}"><small>${day}</small><b>${text}</b></div>`;
  }).join('');
- return `<h2>Workload Heatmap</h2><section class="card cphr-worklog cphr-person-worklog"><div class="cphr-worklog-nav"><button type="button" data-a="worklogprev" title="Show previous month" aria-label="Previous month">←</button><span class="cphr-worklog-range">${label}</span><button type="button" data-a="worklognext" title="Show next month" aria-label="Next month"${cphrWorklogOffset===0?' disabled':''}>→</button></div><div class="cphr-person-worklog-row">${cells}</div><div class="legend" style="margin-top:10px"><span class="cphr-worklog-cell" data-level="0">0</span> No hours <span class="cphr-worklog-cell" data-level="1">4.0</span> Hours worked <span class="cphr-worklog-cell" data-leave="true"></span> Leave <span class="cphr-worklog-cell" data-level="5"></span> Lapse</div></section>`;
+ return `<h2>Workload Heatmap</h2><section class="card cphr-worklog cphr-person-worklog"><div class="cphr-worklog-nav"><button type="button" data-a="worklogprev" title="Show previous month" aria-label="Previous month">←</button><span class="cphr-worklog-range">${label}</span><button type="button" data-a="worklognext" title="Show next month" aria-label="Next month"${cphrWorklogOffset===0?' disabled':''}>→</button></div><div class="cphr-person-worklog-row">${cells}</div></section>`;
 }
 function cphrWorklogRender(){
  const host=document.getElementById('cphr-worklog-content');
