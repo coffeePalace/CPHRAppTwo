@@ -218,7 +218,7 @@ dialog .acts{justify-content:flex-end}
 <script type="module">
 const TZ='Asia/Kolkata',$=s=>document.querySelector(s),DAY=864e5;
 const FD=new Intl.DateTimeFormat('en-CA',{timeZone:TZ}),FM=new Intl.DateTimeFormat('en-GB',{timeZone:TZ,hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
-const dk=t=>FD.format(t),today=()=>dk(Date.now()),at=(d,h)=>new Date(`${d}T${h}:00+05:30`).getTime();
+const dk=t=>FD.format(t),today=()=>dk(Date.now()),at=(d,h)=>new Date(`${d}T${String(h||'').slice(0,5)}:00+05:30`).getTime();
 const add=(d,n)=>dk(at(d,'12:00')+n*DAY),wd=d=>new Date(at(d,'12:00')).getUTCDay();
 const hm=t=>FM.format(t),mn=h=>{const[a,b]=h.split(':');return +a*60+ +b},T=t=>new Date(t).toLocaleTimeString('en-IN',{timeZone:TZ,hour:'numeric',minute:'2-digit'}).toLowerCase();
 const DL=d=>new Date(at(d,'12:00')).toLocaleDateString('en-IN',{timeZone:TZ,weekday:'short',day:'numeric',month:'short'});
@@ -1046,7 +1046,7 @@ async function cphrLoadAdminModules(){
  S.leaves=(lv.data||[]).map(x=>({id:x.id,dbId:x.id,pid:cphrPersonByDb(x.employee_id)?.id,from:x.start_date,to:x.end_date,type:x.leave_type,reason:x.reason||'',status:x.status,by:'admin',note:x.review_note||'',requested_by:x.requested_by,reviewed_by:x.reviewed_by}));
  const repayments=rp.data||[];
  S.loans=(ln.data||[]).map(x=>({id:x.id,dbId:x.id,pid:cphrPersonByDb(x.employee_id)?.id,amt:Number(x.principal_amount),date:x.issue_date,reason:x.reason||'',plan:Number(x.monthly_deduction)||0,status:x.status,reps:repayments.filter(r=>r.loan_id===x.id).map(r=>({id:r.id,amt:Number(r.amount),date:r.payment_date,how:r.payment_method,note:r.note||''}))})).filter(x=>x.pid!=null);
- S.events=(ev.data||[]).map(x=>({id:x.id,dbId:x.id,kind:x.event_type==='Driving'?'Driving':x.event_type,title:x.title,date:x.event_date,from:x.start_time||'',to:x.end_time||'',pid:cphrPersonByDb(x.employee_id)?.id,car:x.vehicle_id||'',pids:(x.assigned_employee_ids||[]).map(cphrPersonByDb).filter(Boolean).map(p=>p.id),flight:x.flight_number||'',details:x.details||''}));
+ S.events=(ev.data||[]).map(x=>({id:x.id,dbId:x.id,kind:x.event_type==='Driving'?'Driving':x.event_type,title:x.title,date:x.event_date,from:String(x.start_time||'').slice(0,5),to:String(x.end_time||'').slice(0,5),pid:cphrPersonByDb(x.employee_id)?.id,car:x.vehicle_id||'',pids:(x.assigned_employee_ids||[]).map(cphrPersonByDb).filter(Boolean).map(p=>p.id),flight:x.flight_number||'',details:x.details||''}));
  S.med=(md.data||[]).map(x=>({id:x.id,dbId:x.id,pid:cphrPersonByDb(x.employee_id)?.id,start:Date.parse(x.started_at),end:Date.parse(x.ended_at)})).filter(x=>x.pid!=null);
 }
 async function cphrRealtimeAdminModules(){
