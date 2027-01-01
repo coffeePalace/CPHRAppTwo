@@ -206,12 +206,12 @@ dialog .acts{justify-content:flex-end}
 <section id="app" class="hidden">
   <header class="top">
     <img class="logo" alt="Cipher-Plexus Capital Advisors">
-    <div class="who"><span>Signed in as <b>admin</b></span><button class="btn ghost sm" data-a="staffmode">Open staff mode</button><button class="btn ghost sm" id="out">Sign out</button></div>
+    <div class="who"><span>Signed in as <b>admin</b></span><button class="btn ghost sm" id="out">Sign out</button></div>
   </header>
   <nav class="menu" aria-label="Main menu"></nav>
   <main id="main"></main>
 </section>
-<section id="staff" class="hidden"></section>
+
 <dialog id="dlg"></dialog>
 <div id="toast" class="hidden"></div>
 <script type="module" src="./supabase-client.js"></script>
@@ -984,7 +984,7 @@ const LOGO='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAADAAAAAKjCAIAAAC25AvrAA
 seed();
 let lastDay=today();setInterval(()=>{if($('#app').classList.contains('hidden')||$('#dlg').open)return;if(today()!=lastDay){lastDay=today();S.mon=lastDay.slice(0,7)}if(S.view=='Dashboard'||S.view=='Attendance')render()},30000);
 
-// Load the employee master list from Supabase. Other HR modules will be migrated separately.
+// Load the employee master list from Supabase.
 async function loadEmployeesFromSupabase(){
  const {data,error}=await window.supabaseClient.from('employees')
   .select('id,legacy_id,full_name,role,phone,shift_start,shift_end,weekly_offs,joining_date,date_of_birth,anniversary_date,paid_leave_entitlement,employment_end_date,auth_user_id')
@@ -1004,6 +1004,61 @@ async function loadEmployeesFromSupabase(){
  S.n=Math.max(S.n,...S.people.map(p=>Number(p.id)||0));
  return rows.length;
 }
+
+
+/* Supabase-backed Admin modules */
+const cphrAdminUserId=()=>window.CPHRAppUser?.id||null;
+const cphrPersonByDb=id=>S.people.find(p=>p.dbId===id);
+const cphrDbId=pid=>P(pid)?.dbId||null;
+async function cphrLoadAdminModules(){
+ const c=window.supabaseClient;
+ const [lv,ln,rp,ev,cv,md]=await Promise.all([
+  c.from('leave_requests').select('*').order('start_date',{ascending:false}),
+  c.from('employee_loans').select('*').order('issue_date',{ascending:false}),
+  c.from('loan_repayments').select('*').order('payment_date',{ascending:false}),
+  c.from('employee_events').select('*').order('event_date',{ascending:true}),
+  c.from('company_vehicles').select('*').order('vehicle_name',{ascending:true}),
+  c.from('meditation_sessions').select('*').order('started_at',{ascending:false})
+ ]);
+ for(const [n,x] of [['leave_requests',lv],['employee_loans',ln],['loan_repayments',rp],['employee_events',ev],['company_vehicles',cv],['meditation_sessions',md]]) if(x.error) throw new Error(n+': '+x.error.message);
+ const cars=cv.data||[];
+ S.cars=cars.map(x=>({id:x.id,model:x.vehicle_name,no:x.registration_number,active:x.is_active,notes:x.notes}));
+ S.leaves=(lv.data||[]).map(x=>({id:x.id,dbId:x.id,pid:cphrPersonByDb(x.employee_id)?.id,from:x.start_date,to:x.end_date,type:x.leave_type,reason:x.reason||'',status:x.status,by:'admin',note:x.review_note||'',requested_by:x.requested_by,reviewed_by:x.reviewed_by}));
+ const repayments=rp.data||[];
+ S.loans=(ln.data||[]).map(x=>({id:x.id,dbId:x.id,pid:cphrPersonByDb(x.employee_id)?.id,amt:Number(x.principal_amount),date:x.issue_date,reason:x.reason||'',plan:Number(x.monthly_deduction)||0,status:x.status,reps:repayments.filter(r=>r.loan_id===x.id).map(r=>({id:r.id,amt:Number(r.amount),date:r.payment_date,how:r.payment_method,note:r.note||''}))})).filter(x=>x.pid!=null);
+ S.events=(ev.data||[]).map(x=>({id:x.id,dbId:x.id,kind:x.event_type==='Driving'?'Driving':x.event_type,title:x.title,date:x.event_date,from:x.start_time||'',to:x.end_time||'',pid:cphrPersonByDb(x.employee_id)?.id,car:x.vehicle_id||'',pids:(x.assigned_employee_ids||[]).map(cphrPersonByDb).filter(Boolean).map(p=>p.id),flight:x.flight_number||'',details:x.details||''}));
+ S.med=(md.data||[]).map(x=>({id:x.id,dbId:x.id,pid:cphrPersonByDb(x.employee_id)?.id,start:Date.parse(x.started_at),end:Date.parse(x.ended_at)})).filter(x=>x.pid!=null);
+}
+async function cphrRealtimeAdminModules(){
+ if(window.cphrAdminModulesChannel)return;
+ window.cphrAdminModulesChannel=window.supabaseClient.channel('cphr-admin-modules')
+ .on('postgres_changes',{event:'*',schema:'public',table:'leave_requests'},()=>cphrLoadAdminModules().then(()=>{if(!$('#app').classList.contains('hidden'))render()}))
+ .on('postgres_changes',{event:'*',schema:'public',table:'employee_loans'},()=>cphrLoadAdminModules().then(()=>{if(!$('#app').classList.contains('hidden'))render()}))
+ .on('postgres_changes',{event:'*',schema:'public',table:'loan_repayments'},()=>cphrLoadAdminModules().then(()=>{if(!$('#app').classList.contains('hidden'))render()}))
+ .on('postgres_changes',{event:'*',schema:'public',table:'employee_events'},()=>cphrLoadAdminModules().then(()=>{if(!$('#app').classList.contains('hidden'))render()}))
+ .on('postgres_changes',{event:'*',schema:'public',table:'company_vehicles'},()=>cphrLoadAdminModules().then(()=>{if(!$('#app').classList.contains('hidden'))render()}))
+ .on('postgres_changes',{event:'*',schema:'public',table:'meditation_sessions'},()=>cphrLoadAdminModules().then(()=>{if(!$('#app').classList.contains('hidden'))render()})).subscribe();
+}
+async function cphrLvForm(pid,self){ask('Leave request',[...(self?[]:[{k:'pid',l:'Personnel',t:'select',o:pOpts(),v:pid}]),{k:'from',l:'First day',t:'date',v:today()},{k:'to',l:'Last day',t:'date',v:today()},{k:'type',l:'Type',t:'select',o:sel(['Paid','Sick','Emergency','Unpaid'])},{k:'reason',l:'Reason',t:'area'},...(self?[]:[{k:'status',l:'Decision',t:'select',o:[['pending','Waiting for approval'],['approved','Approve now']]}])],async o=>{const id=self||+o.pid,p=P(id);if(!p?.dbId)return 'Employee is not linked to Supabase.';if(o.to<o.from)return 'Last day cannot be before the first.';if((at(o.to,'12:00')-at(o.from,'12:00'))/DAY+1>60)return 'A request can cover at most 60 days.';if(S.leaves.some(x=>x.pid==id&&x.status!=='declined'&&x.from<=o.to&&o.from<=x.to))return 'This overlaps another request for the same member of personnel.';const row={employee_id:p.dbId,leave_type:o.type,start_date:o.from,end_date:o.to,reason:o.reason||null,status:self?'pending':o.status,requested_by:cphrAdminUserId()};const {error}=await window.supabaseClient.from('leave_requests').insert(row);if(error)return 'Could not save leave request: '+error.message;await cphrLoadAdminModules();render();toast('Leave request saved to Supabase')})}
+async function cphrLoanForm(){ask('Give a loan',[{k:'pid',l:'Personnel',t:'select',o:pOpts()},{k:'amt',l:'Amount (₹)',t:'number'},{k:'date',l:'Date given',t:'date',v:today()},{k:'reason',l:'Reason'},{k:'plan',l:'Monthly deduction (₹, optional)',t:'number'}],async o=>{const a=+o.amt,pl=+o.plan||0,p=P(+o.pid);if(!p?.dbId)return 'Employee is not linked to Supabase.';if(!(a>0))return 'Enter an amount above zero.';if(o.date>today())return 'Date cannot be in the future.';if(pl<0||pl>a)return 'Monthly plan must be between 0 and the amount.';const {error}=await window.supabaseClient.from('employee_loans').insert({employee_id:p.dbId,principal_amount:a,issue_date:o.date,reason:o.reason||null,monthly_deduction:pl,created_by:cphrAdminUserId()});if(error)return 'Could not save loan: '+error.message;await cphrLoadAdminModules();render();toast('Loan saved to Supabase')})}
+async function cphrRepForm(id){const l=S.loans.find(x=>x.id==id),left=lleft(l);ask('Record repayment',[{k:'amt',l:'Amount (₹)',t:'number',v:l.plan?Math.min(l.plan,left):left},{k:'date',l:'Date',t:'date',v:today()},{k:'how',l:'How',t:'select',o:sel(['Cash','UPI','Salary deduction'])}],async o=>{const a=Math.round(+o.amt*100)/100;if(!(a>0))return 'Enter an amount above zero.';if(a>left)return 'Cannot be more than '+R(left)+' left.';if(o.date<l.date||o.date>today())return 'Date must be between the loan date and today.';const {error}=await window.supabaseClient.from('loan_repayments').insert({loan_id:l.id,amount:a,payment_date:o.date,payment_method:o.how,recorded_by:cphrAdminUserId()});if(error)return 'Could not save repayment: '+error.message;await cphrLoadAdminModules();render();toast('Repayment saved to Supabase')})}
+async function cphrDutyForm(id,date,self){const e=id?S.events.find(x=>x.id==id):{title:'Airport pickup',date:date||today(),from:'14:00',to:'17:00',pid:self||'',car:'',flight:''},ds=act().filter(isDrv);if(!self&&!ds.length)return toast('Add personnel with the role Driver first.');if(!S.cars.length)return toast('Add a car first.');ask(id?'Edit duty':'Assign driving duty',[{k:'title',l:'Duty',v:e.title},{k:'flight',l:'Flight number (optional)',v:e.flight},...(self?[]:[{k:'pid',l:'Driver',t:'select',o:ds.map(p=>[p.id,p.name]),v:e.pid}]),{k:'car',l:'Car',t:'select',o:S.cars.map(c=>[c.id,c.model+' · '+c.no]),v:e.car},{k:'date',l:'Date',t:'date',v:e.date},{k:'from',l:'Start time',t:'time',v:e.from},{k:'to',l:'End time',t:'time',v:e.to}],async o=>{const pid=self||+o.pid,p=P(pid);if(!p?.dbId)return 'Driver is not linked to Supabase.';if(!o.title.trim())return 'Enter the duty.';if(!o.from||!o.to||o.to<=o.from)return 'End time must be after the start time.';if(lvOn(p,o.date))return p.name+' is on approved leave that day.';const conflict=S.events.find(v=>v.kind==='Driving'&&v.id!=id&&v.date===o.date&&(v.pid==pid||v.car==o.car)&&o.from<v.to&&v.from<o.to);if(conflict)return 'The driver or car is already booked for '+conflict.title+'.';const row={event_type:'Driving',title:o.title.trim(),event_date:o.date,start_time:o.from,end_time:o.to,employee_id:p.dbId,vehicle_id:o.car||null,assigned_employee_ids:[p.dbId],flight_number:o.flight||null,created_by:cphrAdminUserId()};const q=id?window.supabaseClient.from('employee_events').update(row).eq('id',id):window.supabaseClient.from('employee_events').insert(row);const {error}=await q;if(error)return 'Could not save duty: '+error.message;S.cd=o.date;S.cm=o.date.slice(0,7);await cphrLoadAdminModules();render();toast('Driving duty saved to Supabase')},'Save duty')}
+async function cphrEvForm(id,date,self){const e=id?S.events.find(x=>x.id==id):{kind:'Home',title:'',date:date||today(),from:'',to:'',pids:self?[self]:[]};ask(id?'Edit event':'Add event',[{k:'title',l:'Event or task',v:e.title},{k:'kind',l:'Kind',t:'select',o:sel(['Home','Business']),v:e.kind},{k:'pids',l:'Assign to personnel (optional; hold Ctrl or Cmd to pick several)',t:'multi',o:pOpts(),v:e.pids||[]},{k:'date',l:'Date',t:'date',v:e.date},{k:'from',l:'Start time (optional)',t:'time',v:e.from},{k:'to',l:'End time (optional)',t:'time',v:e.to}],async o=>{if(!o.title.trim())return 'Enter an event name.';if(o.from&&o.to&&o.to<=o.from)return 'End time must be after the start time.';const ids=(o.pids||[]).map(Number).map(cphrDbId);if(ids.some(x=>!x))return 'One or more employees are not linked to Supabase.';const row={event_type:o.kind,title:o.title.trim(),event_date:o.date,start_time:o.from||null,end_time:o.to||null,employee_id:ids[0]||null,vehicle_id:null,assigned_employee_ids:ids,details:null,created_by:cphrAdminUserId()};const q=id?window.supabaseClient.from('employee_events').update(row).eq('id',id):window.supabaseClient.from('employee_events').insert(row);const {error}=await q;if(error)return 'Could not save event: '+error.message;S.cd=o.date;S.cm=o.date.slice(0,7);await cphrLoadAdminModules();render();toast('Event saved to Supabase')})}
+async function cphrCarForm(id){const c=id?S.cars.find(x=>x.id==id):{model:'',no:''};ask(id?'Edit car':'Add a car',[{k:'model',l:'Model',v:c.model},{k:'no',l:'Car number',v:c.no}],async o=>{if(!o.model.trim()||!o.no.trim())return 'Enter the model and the car number.';const row={vehicle_name:o.model.trim(),registration_number:o.no.trim(),is_active:true};const q=id?window.supabaseClient.from('company_vehicles').update(row).eq('id',id):window.supabaseClient.from('company_vehicles').insert(row);const {error}=await q;if(error)return 'Could not save vehicle: '+error.message;await cphrLoadAdminModules();render();toast('Vehicle saved to Supabase')})}
+async function cphrMedForm(pid,adm){ask('Meditation session',[...(adm?[{k:'pid',l:'Personnel',t:'select',o:pOpts()}]:[]),{k:'day',l:'Date',t:'date',v:today()},{k:'s',l:'Start time',t:'time'},{k:'e',l:'End time',t:'time'}],async o=>{const id=adm?+o.pid:pid,p=P(id),a=at(o.day,o.s),b=at(o.day,o.e);if(!p?.dbId)return 'Employee is not linked to Supabase.';if(isNaN(a)||isNaN(b))return 'Enter the start and end times.';if(b<=a)return 'End time must be after start time.';if(b>Date.now())return 'Time cannot be in the future.';if(S.med.some(x=>x.pid==id&&a<x.end&&x.start<b))return 'This overlaps another session.';const {error}=await window.supabaseClient.from('meditation_sessions').insert({employee_id:p.dbId,started_at:new Date(a).toISOString(),ended_at:new Date(b).toISOString(),recorded_by:cphrAdminUserId()});if(error)return 'Could not save session: '+error.message;await cphrLoadAdminModules();render();toast('Meditation session saved to Supabase')})}
+Object.assign(A,{
+ lnew(){cphrLvForm()}, dnew(_,x){cphrDutyForm(null,x)}, enew(){cphrEvForm(null,S.cd)}, evedit(id){const e=S.events.find(x=>x.id==id);e?.kind==='Driving'?cphrDutyForm(id):cphrEvForm(id)}, carnew(){cphrCarForm()}, caredit(id){cphrCarForm(id)}, madmin(){cphrMedForm(null,true)},lap:async id=>{const {error}=await window.supabaseClient.from('leave_requests').update({status:'approved',reviewed_by:cphrAdminUserId(),reviewed_at:new Date().toISOString()}).eq('id',id);if(error)return toast('Approval failed: '+error.message);await cphrLoadAdminModules();render();toast('Leave approved')},
+ ldec:async id=>{const {error}=await window.supabaseClient.from('leave_requests').update({status:'declined',reviewed_by:cphrAdminUserId(),reviewed_at:new Date().toISOString()}).eq('id',id);if(error)return toast('Decline failed: '+error.message);await cphrLoadAdminModules();render();toast('Leave declined')},
+ lback:async id=>{const {error}=await window.supabaseClient.from('leave_requests').update({status:'pending',reviewed_by:null,reviewed_at:null}).eq('id',id);if(error)return toast(error.message);await cphrLoadAdminModules();render()},
+ ldel:async id=>{const {error}=await window.supabaseClient.from('leave_requests').delete().eq('id',id);if(error)return toast(error.message);await cphrLoadAdminModules();render()},
+ lnnew(){cphrLoanForm()},rep(id){cphrRepForm(id)},
+ lndel:async id=>{const {error}=await window.supabaseClient.from('employee_loans').delete().eq('id',id);if(error)return toast(error.message);await cphrLoadAdminModules();render()},
+ rdel:async(id,rid)=>{const {error}=await window.supabaseClient.from('loan_repayments').delete().eq('id',rid);if(error)return toast(error.message);await cphrLoadAdminModules();render()},
+ evdel:async id=>{const {error}=await window.supabaseClient.from('employee_events').delete().eq('id',id);if(error)return toast(error.message);await cphrLoadAdminModules();render()},
+ cardel:async id=>{const {error}=await window.supabaseClient.from('company_vehicles').delete().eq('id',id);if(error)return toast(error.message);await cphrLoadAdminModules();render()},
+ mdel:async id=>{const {error}=await window.supabaseClient.from('meditation_sessions').delete().eq('id',id);if(error)return toast(error.message);await cphrLoadAdminModules();render()},
+ mbtn(){toast('Staff mode is disabled in the browser Admin app.')},mlog(){toast('Staff mode is disabled in the browser Admin app.')},mreset(){},madd(){toast('Meditation sessions are managed from Vipassana → Add a session.')}
+});
 
 // CPHRApp Supabase authentication
 async function enterAdminApp(session) {
@@ -1037,8 +1092,10 @@ async function enterAdminApp(session) {
     $('#err').textContent = 'Loading employee records...';
     try {
         await loadEmployeesFromSupabase();
+        await cphrLoadAdminModules();
         await refreshConductEntries();
         ensureConductRealtimeSubscription();
+        cphrRealtimeAdminModules();
     } catch (error) {
         console.error('Employee records could not be loaded:', error);
         $('#err').textContent = 'Signed in, but employee records could not be loaded: ' + error.message;
