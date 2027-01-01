@@ -925,8 +925,6 @@ V.Housekeeping=function(){
  if(hkRows===null){hkLoad();return '<h1>Housekeeping</h1><p class="sub">Loading assignments…</p>'}
  return `<h1>Housekeeping</h1><p class="sub">Assign personnel, duties, dates and times. Overlapping bookings for the same person are blocked.</p><div class="row2"><button class="btn primary" data-a="hknew">Assign duty</button></div><div class="card pad0"><table><tr><th>Date</th><th>Scheduled time</th><th>Personnel</th><th>Duty</th><th>Optional tasks</th><th></th></tr>${hkRows.map(x=>`<tr><td>${DL(x.duty_date)}</td><td>${T(at(x.duty_date,hkHH(x.start_time)))} – ${T(at(x.duty_date,hkHH(x.end_time)))}</td><td>${esc(hkName(x.employee_id))}</td><td>${esc(x.category==='Other'?(x.other_task||'Other'):x.category)}</td><td>${(x.details||[]).map(esc).join('<br>')||'—'}</td><td><button class="link" data-a="hkedit" data-p="${x.id}">Edit</button> <button class="link" data-a="hkdel" data-p="${x.id}">Delete</button></td></tr>`).join('')||'<tr><td colspan="6">No duties assigned.</td></tr>'}</table></div>`;
 };
-A.hknew=()=>hkForm();A.hkedit=id=>hkForm(id);
-A.hkdel=async id=>{if(!confirm('Delete this housekeeping assignment?'))return;const {error}=await window.supabaseClient.from('housekeeping_assignments').delete().eq('id',id);if(error){toast(error.message);return}hkRows=(hkRows||[]).filter(x=>x.id!==id);render()};
 const hkOldDayItems=dayItems;
 dayItems=function(d){const r=hkOldDayItems(d);(hkRows||[]).filter(x=>x.duty_date===d).forEach(x=>r.push({k:'Housekeeping',t:`Housekeeping: ${x.category==='Other'?(x.other_task||'Other'):x.category} · ${hkName(x.employee_id)}`,tm:`${T(at(d,hkHH(x.start_time)))}–${T(at(d,hkHH(x.end_time)))}`}));return r};
 ICONS.Housekeeping='<path d="M3 10h18M5 10l1 10h12l1-10M9 10V6a3 3 0 0 1 6 0v4"/>';
@@ -1024,6 +1022,8 @@ const A={
  opin(){ask('Owner PIN',[{k:'pin',l:'New 4-digit PIN'}],o=>{if(!/^\d{4}$/.test(o.pin))return 'PIN must be 4 digits.';if(S.people.some(p=>p.pin==o.pin))return 'That PIN belongs to a staff member.';S.ownerPin=o.pin;toast('Owner PIN changed')})},
  staffmode(){ST={sel:null,pin:'',fails:{},lock:{}};$('#staff').classList.remove('hidden');sRender()}
 };
+A.hknew=()=>hkForm();A.hkedit=id=>hkForm(id);
+A.hkdel=async id=>{if(!confirm('Delete this housekeeping assignment?'))return;const {error}=await window.supabaseClient.from('housekeeping_assignments').delete().eq('id',id);if(error){toast(error.message);return}hkRows=(hkRows||[]).filter(x=>x.id!==id);render()};
 /* staff mode (BR-P) */
 let ST={},idle;
 function bump(){clearTimeout(idle);if(ST.pid)idle=setTimeout(()=>{ST.pid=ST.sel=null;ST.pin='';sRender()},90000)}
