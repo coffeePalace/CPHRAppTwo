@@ -190,6 +190,7 @@ dialog .acts{justify-content:flex-end}
 
 .cphr-person-worklog .cphr-worklog-nav{justify-content:center;margin-bottom:10px}
 .cphr-person-worklog-row{display:flex;flex-wrap:nowrap;gap:3px;overflow-x:auto;overscroll-behavior-inline:contain;padding-bottom:4px}
+.cphr-person-worklog-item{flex:0 0 27px;width:27px;min-width:27px;display:flex;flex-direction:column;align-items:center;gap:3px}.cphr-person-worklog-date{font-size:9px;line-height:1.1;color:var(--muted);font-weight:600}.cphr-person-worklog-cell{height:34px!important;width:27px!important;min-height:34px;box-sizing:border-box}
 .cphr-person-worklog-cell{flex:0 0 27px;width:27px;height:42px;min-width:27px;display:flex;flex-direction:column;gap:2px;justify-content:center;font-size:10px}
 .cphr-person-worklog-cell small{font-size:8px;line-height:1;color:inherit;opacity:.8}
 .cphr-person-worklog-cell b{font-size:10px;line-height:1.1;font-weight:700}
@@ -414,7 +415,7 @@ Vipassana(){const pid=S.pf,L=S.med.filter(x=>dk(x.start).slice(0,7)==S.mon&&(pid
  <div class="tiles"><div><b>${L.length}</b><span>Sessions</span></div><div><b>${tot}</b><span>Minutes</span></div><div><b>${Object.keys(by).length}</b><span>Personnel meditating</span></div></div>
  <h2>Minutes per person</h2><div class="card">${Object.entries(by).map(([k,v])=>`${esc(P(k).name)} — ${v} min`).join('<br>')||'No sessions this month.'}</div>
  <h2>All sessions</h2><div class="card pad0"><table><tr><th>Date</th><th>Personnel</th><th>Start</th><th>End</th><th>Minutes</th><th></th></tr>${L.map(x=>`<tr><td>${DL(dk(x.start))}</td><td>${esc(P(x.pid).name)}</td><td>${T(x.start)}</td><td>${T(x.end)}</td><td>${mins(x)}</td><td><button class="link" data-a="mdel" data-p="${x.id}">Delete</button></td></tr>`).join('')||'<tr><td>No sessions this month.</td></tr>'}</table></div>`},
-Personnel(){const m=S.mon.slice(0,7);if(S.pd){const p=P(S.pd),s=stats(p,m),[y,mo]=m.split('-').map(Number),first=new Date(y,mo-1,1).getDay(),n=new Date(y,mo,0).getDate(),ls=S.leaves.filter(l=>l.pid==p.id),lo=S.loans.filter(l=>l.pid==p.id);
+Personnel(){const m=S.mon.slice(0,7);if(S.pd){const now=new Date(),[sy,sm]=m.split('-').map(Number),selectedMonth=new Date(+sy,+sm-1,1);cphrWorklogOffset=(now.getFullYear()-selectedMonth.getFullYear())*12+now.getMonth()-selectedMonth.getMonth();const p=P(S.pd),s=stats(p,m),[y,mo]=m.split('-').map(Number),first=new Date(y,mo-1,1).getDay(),n=new Date(y,mo,0).getDate(),ls=S.leaves.filter(l=>l.pid==p.id),lo=S.loans.filter(l=>l.pid==p.id);
   return `<button class="link" data-a="pback">‹ All personnel</button><h1>${esc(p.name)}</h1><p class="sub">${esc(p.role)} · ${T(at(today(),p.ss))}–${T(at(today(),p.se))} · joined ${DY(p.join)} · off on ${offTxt(p)} · ${p.paid} paid days a year</p>
   <div class="row2"><button class="btn ghost sm" data-a="mon" data-x="-1">‹</button><b>${m}</b><button class="btn ghost sm" data-a="mon" data-x="1"${m>=today().slice(0,7)?' disabled':''}>›</button><button class="btn ghost sm" data-a="pedit" data-p="${p.id}">Edit personnel</button><button class="btn ghost sm" data-a="ent" data-p="${p.id}" data-x="absent">Mark absent</button><button class="btn ghost sm" data-a="edit" data-p="${p.id}" data-x="${today()}">Edit today's times</button></div>
   ${cphrPersonWorklogHtml(p)}
@@ -680,9 +681,9 @@ function cphrPersonWorklogHtml(p){
   const level=lapse?5:cphrWorklogLevel(h),day=Number(d.slice(8,10));
   const text=lapse?'':leave?'':h>0?h.toFixed(1):'0';
   const tip=lapse?'Lapse recorded':leave?'On leave':`${h.toFixed(2)} hours worked`;
-  return `<div class="cphr-person-worklog-cell cphr-worklog-cell" data-level="${level}"${leave&&!lapse?' data-leave="true"':''} title="${DF(d)} · ${tip}"><small>${day}</small><b>${text}</b></div>`;
+  return `<div class="cphr-person-worklog-item"><small class="cphr-person-worklog-date">${day}</small><div class="cphr-person-worklog-cell cphr-worklog-cell" data-level="${level}"${leave&&!lapse?' data-leave="true"':''} title="${DF(d)} · ${tip}"><b>${text}</b></div></div>`;
  }).join('');
- return `<h2>Workload Heatmap</h2><section class="card cphr-worklog cphr-person-worklog"><div class="cphr-worklog-nav"><button type="button" data-a="worklogprev" title="Show previous month" aria-label="Previous month">←</button><span class="cphr-worklog-range">${label}</span><button type="button" data-a="worklognext" title="Show next month" aria-label="Next month"${cphrWorklogOffset===0?' disabled':''}>→</button></div><div class="cphr-person-worklog-row">${cells}</div></section>`;
+ return `<h2>Workload Heatmap</h2><section class="card cphr-worklog cphr-person-worklog"><div class="cphr-person-worklog-row">${cells}</div></section>`;
 }
 function cphrWorklogRender(){
  const host=document.getElementById('cphr-worklog-content');
@@ -1065,7 +1066,7 @@ const A={
   if(!navigator.geolocation)return rec(false);navigator.geolocation.getCurrentPosition(x=>rec(true,x.coords.latitude,x.coords.longitude),()=>rec(false),{enableHighAccuracy:true,timeout:10000,maximumAge:0})},
  view(_,x){S.view=x;S.pd=null;S.pf='all';render();if(x==='Attendance')refreshDatabaseAttendance()},async reconrefresh(){const b=document.querySelector('[data-a=\"reconrefresh\"]');if(b){b.disabled=true;b.classList.add('is-refreshing')}try{await Promise.allSettled([refreshDatabaseAttendance(),refreshCPHRLocations(),cphrLoadAdminModules(),cphrWorklogLoad(true),hkLoad()]);render();toast('Recon data refreshed')}finally{const x=document.querySelector('[data-a=\"reconrefresh\"]');if(x){x.disabled=false;x.classList.remove('is-refreshing')}}},attrefresh(){refreshDatabaseAttendance()},attclear(){attendancePersonFilter='all';attendanceDateFilter='';render()},close(){$('#dlg').close()},undo(){S.undo&&S.undo();$('#toast').classList.add('hidden')},
  mark(p){mark(p);render()},ent(p,x){entForm(x,p)},edit(p,x){editTimes(p,x)},pf(){},
- mon(_,x){const[y,m]=S.mon.split('-').map(Number),d=new Date(y,m-1+ +x,1),k=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');if(k<=today().slice(0,7)){S.mon=k;render()}},
+ mon(_,x){const[y,m]=S.mon.split('-').map(Number),d=new Date(y,m-1+ +x,1),k=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');if(k<=today().slice(0,7)){S.mon=k;const now=new Date(),target=new Date(y,m-1+ +x,1);cphrWorklogOffset=(now.getFullYear()-target.getFullYear())*12+now.getMonth()-target.getMonth();cphrWorklogLoadedKey='';cphrWorklogLoad(true);render()}},
  edel(id){ask('Delete this entry?',[],async()=>{const e=S.entries.find(x=>String(x.id)===String(id));if(e?._fromConductDb){try{await deleteConductRecord(e.id);toast('Conduct entry deleted from Supabase');render();if(S.view==='Live')cphrWorklogLoad(true)}catch(error){console.error('Conduct delete failed:',error);toast('Could not delete conduct entry: '+error.message)}}else{S.entries=S.entries.filter(x=>String(x.id)!==String(id));render()}},'Delete')},
  lnew(){lvForm()},lap(id){const l=S.leaves.find(x=>x.id==id);l.status='approved';l.note='';render();toast('Approved',()=>{l.status='pending';render()})},
  ldec(id){const l=S.leaves.find(x=>x.id==id);ask('Decline request',[{k:'n',l:'Reason (optional)',t:'area'}],o=>{l.status='declined';l.note=o.n},'Decline')},
