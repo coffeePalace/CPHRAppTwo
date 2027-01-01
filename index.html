@@ -108,7 +108,16 @@ th{font-weight:500;color:var(--muted)}
 .live-stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 14px}
 .live-stat b{display:block;font-size:16px;line-height:1.35;font-weight:650}
 .live-stat span{color:var(--muted);font-size:13px}
-.live-location-filters .live-stat{text-align:center;min-height:42px;display:flex;align-items:center;justify-content:center}
+.live-areas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;max-width:620px;margin:16px 0;padding:4px;background:#e9eef5;border:1px solid #d3dce7;border-radius:14px}
+.live-areas .live-area{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:52px;margin:0;padding:7px 10px 7px 14px;border:0;border-radius:10px;background:transparent;color:#172b4d;font:inherit;text-align:left;cursor:pointer;transition:background .15s,color .15s}
+.live-areas .live-area:hover{background:#fff}
+.live-areas .live-area[aria-pressed="true"]{background:#172b4d;color:#fff;box-shadow:0 3px 10px rgba(23,43,77,.25)}
+.live-areas .live-area:focus-visible{outline:3px solid #1f5fbf;outline-offset:2px}
+.live-area-text{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+.live-area-text b{font-size:15px;font-weight:650}
+.live-area-text small{font-size:11px;opacity:.72}
+.live-area-count{flex:none;min-width:26px;padding:3px 7px;border-radius:20px;background:#fff;color:#172b4d;font-size:12px;font-weight:700;text-align:center}
+@media(max-width:480px){.live-areas .live-area{flex-direction:column;justify-content:center;text-align:center;gap:4px;padding:8px 4px}}
 .live-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0}
 .live-key-note{background:#fff8e8;border:1px solid #efdba7;border-radius:12px;padding:12px 14px;color:#735b1c;font-size:14px;margin-bottom:14px}
 .live-person .lastloc{font-size:12px;color:var(--muted);margin-top:2px}
@@ -476,7 +485,7 @@ function renderCPHRLiveMap(){
    cphrLiveMap=null;cphrLiveInfo=null;cphrLiveMarkers=[];
  }
  if(!cphrLiveMap){
-   cphrLiveMap=new google.maps.Map(el,{center:cphrLiveSavedCenter||{lat:19.076,lng:72.8777},zoom:cphrLiveSavedZoom??11,mapTypeControl:false,streetViewControl:false,fullscreenControl:true});
+   cphrLiveMap=new google.maps.Map(el,{center:cphrLiveSavedCenter||{lat:19.076,lng:72.8777},zoom:cphrLiveSavedZoom??11,mapTypeControl:false,streetViewControl:false,fullscreenControl:true,isFractionalZoomEnabled:true});
    cphrLiveMapElement=el;
    cphrLiveInfo=new google.maps.InfoWindow();
  }
@@ -509,6 +518,7 @@ function renderCPHRLiveMap(){
    if(located.length===1)google.maps.event.addListenerOnce(cphrLiveMap,'idle',()=>cphrLiveMap.setZoom(14));
    cphrLiveViewportInitialized=true;
  }
+ applyCPHRLiveArea();
  const focusPid=cphrLivePendingFocusPid;
  if(focusPid!==null && focusPid!==undefined){
    const focused=located.find(x=>String(x.p.id)===String(focusPid));
@@ -685,6 +695,60 @@ async function cphrWorklogLoad(force=false){
   if(host)host.innerHTML=`<div class="cphr-worklog-empty">Could not load attendance hours: ${esc(error.message||error)}</div>`;
  }finally{cphrWorklogBusy=false}
 }
+// Map focus areas for the Live page. "all" has no centre or radius.
+const CPHR_AREAS={
+ office:{name:'Office',lat:19.112591083701854,lng:72.8613249756415,radius:300},
+ neelkanth:{name:'Neelkanth',lat:19.107619535042648,lng:72.85497151411558,radius:100}
+};
+let cphrLiveArea='all',cphrLiveAreaPending=false,cphrLiveAreaCircle=null,cphrLiveAreaDot=null;
+function metresBetween(a,b){
+ const r=Math.PI/180,h=Math.sin((b.lat-a.lat)*r/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin((b.lng-a.lng)*r/2)**2;
+ return 12742000*Math.asin(Math.sqrt(h));
+}
+function areaCount(key,located){
+ const z=CPHR_AREAS[key];
+ return z?located.filter(x=>metresBetween(z,{lat:Number(x.ping.lat),lng:Number(x.ping.lng)})<=z.radius).length:located.length;
+}
+function areaButton(key,name,note,located){
+ return `<button type="button" class="live-area" data-a="livearea" data-x="${key}" aria-pressed="${cphrLiveArea===key}"><span class="live-area-text"><b>${name}</b><small>${note}</small></span><span class="live-area-count" title="Latest GPS positions in this area">${areaCount(key,located)}</span></button>`;
+}
+// Draws the area outline. The camera moves only when a button was just pressed,
+// so background GPS refreshes do not undo manual panning or zooming.
+function applyCPHRLiveArea(){
+ if(!cphrLiveMap)return;
+ const located=livePeopleData().filter(x=>x.ping),z=CPHR_AREAS[cphrLiveArea];
+ document.querySelectorAll('.live-area').forEach(b=>{
+  b.querySelector('.live-area-count').textContent=areaCount(b.dataset.x,located);
+ });
+ if(cphrLiveAreaCircle)cphrLiveAreaCircle.setMap(null);
+ if(cphrLiveAreaDot)cphrLiveAreaDot.setMap(null);
+ cphrLiveAreaCircle=cphrLiveAreaDot=null;
+ if(z){
+  const center={lat:z.lat,lng:z.lng};
+  cphrLiveAreaCircle=new google.maps.Circle({map:cphrLiveMap,center,radius:z.radius,clickable:false,strokeColor:'#1f5fbf',strokeWeight:2,strokeOpacity:.9,fillColor:'#1f5fbf',fillOpacity:.07});
+  cphrLiveAreaDot=new google.maps.Marker({map:cphrLiveMap,position:center,title:z.name,clickable:false,zIndex:0,icon:{path:google.maps.SymbolPath.CIRCLE,scale:6,fillColor:'#1f5fbf',fillOpacity:1,strokeColor:'#fff',strokeWeight:2}});
+ }
+ if(!cphrLiveAreaPending)return;
+ if(z){
+  cphrLiveMap.fitBounds(cphrLiveAreaCircle.getBounds(),16);
+ }else{
+  if(!located.length)return;
+  const bounds=new google.maps.LatLngBounds();
+  located.forEach(x=>bounds.extend({lat:Number(x.ping.lat),lng:Number(x.ping.lng)}));
+  cphrLiveMap.fitBounds(bounds);
+  if(located.length===1)google.maps.event.addListenerOnce(cphrLiveMap,'idle',()=>cphrLiveMap.setZoom(14));
+ }
+ cphrLiveAreaPending=false;
+ cphrLiveViewportInitialized=true;
+}
+function selectCPHRLiveArea(key){
+ cphrLiveArea=CPHR_AREAS[key]?key:'all';
+ cphrLiveAreaPending=true;
+ document.querySelectorAll('.live-area').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.x===cphrLiveArea)));
+ if(cphrLiveInfo)cphrLiveInfo.close();
+ cphrLiveSelectedPid=null;cphrLivePendingFocusPid=null;
+ if(cphrMapsReady&&cphrLiveMap)applyCPHRLiveArea();else loadCPHRGoogleMaps();
+}
 function livePage(){
  const rows=livePeopleData(),located=rows.filter(x=>x.ping),c={in:0,out:0,leave:0,wait:0};
  rows.forEach(x=>c[x.status.cls]++);
@@ -697,11 +761,10 @@ function livePage(){
  return `<h1>Live movement and reconnaissance interface</h1>
  <p class="sub"></p>
  <div class="live-key-note">${longDate} · Page auto-refreshes every 30s. Verify location timestamp before action.</div>
- <div class="live-stats live-location-filters">
-  <div class="live-stat"><b>All</b></div>
-  <div class="live-stat"><b>Office</b></div>
-  <div class="live-stat"><b>Neelkanth</b></div>
-  <div class="live-stat"><b>Bliss</b></div>
+ <div class="live-areas" role="group" aria-label="Focus the map on an area">
+  ${areaButton('all','All','Everyone',located)}
+  ${areaButton('office','Office','300 m radius',located)}
+  ${areaButton('neelkanth','Neelkanth','100 m radius',located)}
  </div>
  <div class="live-layout">
   <section class="card live-map-card">
@@ -913,6 +976,7 @@ Object.assign(A,{spick(id){ST.sel=+id;ST.pin='';ST.msg='';sRender()},sback(){ST.
  smark(){mark(ST.pid,true);render()},sdone(){ST.pid=ST.sel=null;ST.pin='';sRender()},slv(){lvForm(null,ST.pid)},scan(id){S.leaves=S.leaves.filter(l=>!(l.id==id&&l.status=='pending'));render()},
  sexit(){ask('Owner PIN',[{k:'pin',l:'Enter the owner PIN'}],o=>{if(o.pin!=S.ownerPin)return 'Wrong owner PIN.';ST={};$('#staff').classList.add('hidden')},'Leave staff mode')}});
 const _r=render;render=function(){_r();sRender()};
+A.livearea=(p,x)=>selectCPHRLiveArea(x);
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&A[b.dataset.a]&&b.tagName!='SELECT')A[b.dataset.a](b.dataset.p,b.dataset.x)});
 document.addEventListener('change',e=>{if(e.target.dataset.a=='pf'){S.pf=e.target.value;render()}});
 document.addEventListener('pointerdown',bump);
