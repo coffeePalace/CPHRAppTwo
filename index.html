@@ -220,10 +220,10 @@ const uid=()=>++S.n,P=id=>S.people.find(p=>p.id==id),act=()=>S.people.filter(p=>
 const WK=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 const LAPSE=['Late arrival','Left early','Skipped a task','Careless or damaged','Rude behaviour','Phone or distraction','Hygiene','Other'],GOOD=['Extra effort','Honesty','Took initiative','Helped in an emergency','Good with family','Quality work','Other'];
 let S;
-function seed(){const t=today();S={n:0,people:[],entries:[],dbAttendance:[],dbAttendanceLoading:false,dbAttendanceError:'',leaves:[],loans:[],events:[],med:[],mrun:{},cars:[],pings:[],cm:t.slice(0,7),cd:t,ownerPin:'0000',view:'Dashboard',pf:'all',mon:t.slice(0,7),pd:null}}
+function seed(){const t=today();S={n:0,people:[],entries:[],dbAttendance:[],dbAttendanceLoading:false,dbAttendanceError:'',dbConductLoading:false,dbConductError:'',leaves:[],loans:[],events:[],med:[],mrun:{},cars:[],pings:[],cm:t.slice(0,7),cd:t,ownerPin:'0000',view:'Dashboard',pf:'all',mon:t.slice(0,7),pd:null}}
 /* domain rules (BR-A, BR-L, BR-M)
    Combine legacy browser attendance with Supabase attendance for status views.
-   Conduct entries remain in S.entries and are not replaced by this mapping.
+   Conduct entries are loaded from Supabase conduct_entries into S.entries.
 */
 function attendanceFor(pid,d){
  const local=S.entries.filter(e=>e.pid==pid&&dk(e.ts)==d&&(e.type==='in'||e.type==='out'));
@@ -661,7 +661,7 @@ async function cphrWorklogLoad(force=false){
    const {data,error}=await window.supabaseClient.from('attendance_entries')
     .select('employee_id,entry_type,occurred_at')
     .gte('occurred_at',from).lte('occurred_at',to)
-    .in('entry_type',['in','out','lapse']).order('occurred_at',{ascending:true})
+    .in('entry_type',['in','out']).order('occurred_at',{ascending:true})
     .range(fromIndex,fromIndex+pageSize-1);
    if(error)throw error;
    all=all.concat(data||[]);
@@ -669,8 +669,12 @@ async function cphrWorklogLoad(force=false){
    fromIndex+=pageSize;
   }
   cphrWorklogRows=all;
+  const {data:lapses,error:lapseError}=await window.supabaseClient.from('conduct_entries')
+   .select('employee_id,occurred_at').eq('entry_type','lapse')
+   .gte('occurred_at',from).lte('occurred_at',to);
+  if(lapseError)throw lapseError;
   cphrWorklogLapseKeys=new Set();
-  all.filter(r=>r.entry_type==='lapse').forEach(r=>{
+  (lapses||[]).forEach(r=>{
    const person=S.people.find(p=>p.dbId===r.employee_id);
    if(person)cphrWorklogLapseKeys.add(person.id+'|'+dk(Date.parse(r.occurred_at)));
   });
@@ -749,10 +753,70 @@ async function refreshDatabaseAttendance(){
 // Also refresh when the browser tab becomes visible again.
 setInterval(()=>{if(S.view==='Attendance'&&!document.hidden&&!S.dbAttendanceLoading)refreshDatabaseAttendance()},30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.view==='Attendance'&&!S.dbAttendanceLoading)refreshDatabaseAttendance()});
+
+// Conduct records are stored separately from attendance in Supabase.
+let cphrConductChannel=null;
+function mapConductRow(r){
+ const person=S.people.find(p=>p.dbId===r.employee_id);
+ if(!person)return null;
+ return {id:r.id,pid:person.id,type:r.entry_type,ts:Date.parse(r.occurred_at),
+  cat:r.category||'',sev:r.severity||undefined,note:r.note||'',_fromConductDb:true,
+  recorded_by:r.recorded_by,created_at:r.created_at,updated_at:r.updated_at};
+}
+async function refreshConductEntries(){
+ if(!window.supabaseClient||S.dbConductLoading)return;
+ S.dbConductLoading=true;S.dbConductError='';
+ try{
+  const {data,error}=await window.supabaseClient.from('conduct_entries')
+   .select('id,employee_id,entry_type,category,severity,occurred_at,note,recorded_by,created_at,updated_at')
+   .order('occurred_at',{ascending:false}).limit(5000);
+  if(error)throw error;
+  const remote=(data||[]).map(mapConductRow).filter(Boolean);
+  // Replace only database-backed conduct rows; preserve local non-conduct entries.
+  S.entries=S.entries.filter(e=>!e._fromConductDb&&!(e.type==='lapse'||e.type==='good'));
+  S.entries.push(...remote);
+ }catch(error){
+  S.dbConductError=error.message||String(error);
+  console.error('Conduct records could not be loaded from Supabase:',error);
+ }finally{
+  S.dbConductLoading=false;
+  if(['Conduct','Dashboard','Personnel','Live'].includes(S.view)){
+   if(S.view==='Live')cphrWorklogLoad(true);
+   else render();
+  }
+ }
+}
+function ensureConductRealtimeSubscription(){
+ if(cphrConductChannel||!window.supabaseClient)return;
+ cphrConductChannel=window.supabaseClient.channel('cphrapp-conduct-live')
+  .on('postgres_changes',{event:'*',schema:'public',table:'conduct_entries'},()=>refreshConductEntries())
+  .subscribe(status=>{if(status==='SUBSCRIBED')refreshConductEntries()});
+}
+async function saveConductRecord(type,pid,ts,category,severity,note,existingId=null){
+ const person=P(+pid);
+ if(!person?.dbId)throw new Error('The selected employee is not linked to a Supabase employee record.');
+ const row={employee_id:person.dbId,entry_type:type,category:category||'Other',
+  severity:type==='lapse'?Number(severity)||1:null,occurred_at:new Date(ts).toISOString(),
+  note:note||null,recorded_by:window.CPHRAppUser?.id||null};
+ const query=existingId
+  ? window.supabaseClient.from('conduct_entries').update(row).eq('id',existingId).select().single()
+  : window.supabaseClient.from('conduct_entries').insert(row).select().single();
+ const {data,error}=await query;
+ if(error)throw error;
+ const mapped=mapConductRow(data);
+ S.entries=S.entries.filter(e=>!(e._fromConductDb&&e.id===data.id)&&!(existingId&&e.id===existingId));
+ if(mapped)S.entries.push(mapped);
+ return mapped;
+}
+async function deleteConductRecord(id){
+ const {error}=await window.supabaseClient.from('conduct_entries').delete().eq('id',id);
+ if(error)throw error;
+ S.entries=S.entries.filter(e=>!(e._fromConductDb&&e.id===id));
+}
 function render(){const m=$('nav.menu');m.innerHTML=MENU.map(n=>`<button data-a="view" data-x="${n}"${S.view==n?' aria-current="page"':''}>${ic(n)}${n}${n=='Leaves'&&S.leaves.some(l=>l.status=='pending')?`<span class="badge">${S.leaves.filter(l=>l.status=='pending').length}</span>`:''}</button>`).join('');$('#main').innerHTML=V[S.view]()}
 /* forms */
 function mark(pid,self){const t=Date.now(),o=openV(pid,today()),e={id:uid(),pid:+pid,type:o?'out':'in',ts:t};if(self)e.self=true;S.entries.push(e);toast((o?'Marked out ':'Marked in ')+P(pid).name+' at '+T(t),()=>{S.entries=S.entries.filter(x=>x.id!=e.id);render()})}
-function entForm(type,pid){ask({lapse:'Record a lapse',good:'Record a good deed',absent:'Mark absent'}[type],[{k:'pid',l:'Personnel',t:'select',o:pOpts(),v:pid},{k:'cat',l:type=='absent'?'Kind':'Category',t:'select',o:sel(type=='lapse'?LAPSE:type=='good'?GOOD:['Informed leave',"Didn't inform"])},...(type=='lapse'?[{k:'sev',l:'Severity',t:'select',o:[[1,'1 Minor'],[2,'2 Moderate'],[3,'3 Serious']]}]:[]),{k:'day',l:'Date',t:'date',v:today()},{k:'time',l:'Time',t:'time',v:hm(Date.now())},{k:'note',l:'Note (optional)',t:'area'}],o=>{const ts=at(o.day,o.time);if(!(ts<=Date.now()))return 'Time cannot be in the future.';S.entries.push({id:uid(),pid:+o.pid,type,ts,cat:o.cat,sev:type=='lapse'?+o.sev:undefined,note:o.note});toast('Saved')})}
+function entForm(type,pid){ask({lapse:'Record a lapse',good:'Record a good deed',absent:'Mark absent'}[type],[{k:'pid',l:'Personnel',t:'select',o:pOpts(),v:pid},{k:'cat',l:type=='absent'?'Kind':'Category',t:'select',o:sel(type=='lapse'?LAPSE:type=='good'?GOOD:['Informed leave',"Didn't inform"])},...(type=='lapse'?[{k:'sev',l:'Severity',t:'select',o:[[1,'1 Minor'],[2,'2 Moderate'],[3,'3 Serious']]}]:[]),{k:'day',l:'Date',t:'date',v:today()},{k:'time',l:'Time',t:'time',v:hm(Date.now())},{k:'note',l:'Note (optional)',t:'area'}],async o=>{const ts=at(o.day,o.time);if(!(ts<=Date.now()))return 'Time cannot be in the future.';if(type==='lapse'||type==='good'){try{await saveConductRecord(type,o.pid,ts,o.cat,o.sev,o.note);toast(type==='lapse'?'Lapse saved to Supabase':'Good deed saved to Supabase');render();if(S.view==='Live')cphrWorklogLoad(true)}catch(error){console.error('Conduct save failed:',error);return 'Could not save conduct record: '+error.message}}else{S.entries.push({id:uid(),pid:+o.pid,type,ts,cat:o.cat,note:o.note});toast('Saved');render()}})}
 function editTimes(pid,d){const vs=visits(pid,d),f=[];[...vs,{}].forEach((v,i)=>f.push({k:'i'+i,l:`Visit ${i+1}, in`,t:'time',v:v.in?hm(v.in.ts):''},{k:'o'+i,l:`Visit ${i+1}, out`,t:'time',v:v.out?hm(v.out.ts):''}));
  ask('Edit times · '+DL(d),f,o=>{let prev=0;const rows=[...vs,{}].map((v,i)=>({v,a:o['i'+i],b:o['o'+i]})),fl=rows.filter(r=>r.a||r.b);
   for(const[k,r]of fl.entries()){if(r.b&&!r.a)return 'An out time needs an in time.';if(r.a&&r.b&&r.b<=r.a)return 'Out must be after in.';if(!r.b&&k<fl.length-1)return 'Only the last visit can be missing its out time.';if(r.a&&mn(r.a)<prev)return 'Visits must not overlap.';if((r.a&&at(d,r.a)>Date.now())||(r.b&&at(d,r.b)>Date.now()))return 'Time cannot be in the future.';prev=mn(r.b||r.a)}
@@ -786,8 +850,22 @@ function dutyForm(id,date,self){const e=id?S.events.find(x=>x.id==id):{title:'Ai
 function evForm(id,date,self){const e=id?S.events.find(x=>x.id==id):{kind:'Home',title:'',date:date||today(),from:'',to:'',pids:self?[self]:[]};
  ask(id?'Edit event':'Add event',[{k:'title',l:'Event or task',v:e.title},{k:'kind',l:'Kind',t:'select',o:sel(['Home','Business']),v:e.kind},{k:'pids',l:'Assign to personnel (optional; hold Ctrl or Cmd to pick several)',t:'multi',o:pOpts(),v:e.pids||[]},{k:'date',l:'Date',t:'date',v:e.date},{k:'from',l:'Start time (optional)',t:'time',v:e.from},{k:'to',l:'End time (optional)',t:'time',v:e.to}],o=>{if(!o.title.trim())return 'Enter an event name.';if(o.from&&o.to&&o.to<=o.from)return 'End time must be after the start time.';const v={kind:o.kind,title:o.title.trim(),pids:(o.pids||[]).map(Number),date:o.date,from:o.from,to:o.to};if(id)Object.assign(e,v);else S.events.push({id:uid(),...v,by:self});S.cd=o.date;S.cm=o.date.slice(0,7);toast('Event saved')})}
 function carForm(id){const c=id?S.cars.find(x=>x.id==id):{model:'',no:''};ask(id?'Edit car':'Add a car',[{k:'model',l:'Model',v:c.model},{k:'no',l:'Car number',v:c.no}],o=>{if(!o.model.trim()||!o.no.trim())return 'Enter the model and the car number.';if(id)Object.assign(c,{model:o.model.trim(),no:o.no.trim()});else S.cars.push({id:uid(),model:o.model.trim(),no:o.no.trim()});toast('Car saved')})}
-function entEdit(id){const e=S.entries.find(x=>x.id==id),ty=e.type,isT=ty=='in'||ty=='out',cats=ty=='lapse'?LAPSE:ty=='good'?GOOD:ty=='absent'?['Informed leave',"Didn't inform"]:null;
- ask('Edit '+{in:'in time',out:'out time',lapse:'lapse',good:'good deed',absent:'absence'}[ty]+' · '+P(e.pid).name,[{k:'day',l:'Date',t:'date',v:dk(e.ts)},{k:'time',l:'Time',t:'time',v:hm(e.ts)},...(cats?[{k:'cat',l:ty=='absent'?'Kind':'Category',t:'select',o:sel(cats),v:e.cat}]:[]),...(ty=='lapse'?[{k:'sev',l:'Severity',t:'select',o:[[1,'1 Minor'],[2,'2 Moderate'],[3,'3 Serious']],v:e.sev}]:[]),...(isT?[]:[{k:'note',l:'Note (optional)',t:'area',v:e.note}])],o=>{const ts=at(o.day,o.time);if(!(ts<=Date.now()))return 'Enter a valid date and time that is not in the future.';e.ts=ts;e.edited=true;if(cats)e.cat=o.cat;if(ty=='lapse')e.sev=+o.sev;if(!isT)e.note=o.note;toast('Entry updated')})}
+async function entEdit(id){
+ const e=S.entries.find(x=>String(x.id)===String(id));if(!e)return;
+ const ty=e.type,isT=ty==='in'||ty==='out',cats=ty==='lapse'?LAPSE:ty==='good'?GOOD:ty==='absent'?['Informed leave',"Didn't inform"]:null;
+ ask('Edit '+{in:'in time',out:'out time',lapse:'lapse',good:'good deed',absent:'absence'}[ty]+' · '+P(e.pid).name,
+ [{k:'day',l:'Date',t:'date',v:dk(e.ts)},{k:'time',l:'Time',t:'time',v:hm(e.ts)},
+ ...(cats?[{k:'cat',l:ty==='absent'?'Kind':'Category',t:'select',o:sel(cats),v:e.cat}]:[]),
+ ...(ty==='lapse'?[{k:'sev',l:'Severity',t:'select',o:[[1,'1 Minor'],[2,'2 Moderate'],[3,'3 Serious']],v:e.sev}]:[]),
+ ...(isT?[]:[{k:'note',l:'Note (optional)',t:'area',v:e.note}])],
+ async o=>{
+  const ts=at(o.day,o.time);if(!(ts<=Date.now()))return 'Enter a valid date and time that is not in the future.';
+  if(e._fromConductDb){
+   try{await saveConductRecord(ty,e.pid,ts,o.cat,ty==='lapse'?+o.sev:null,o.note,e.id);toast('Conduct entry updated in Supabase');render();if(S.view==='Live')cphrWorklogLoad(true)}
+   catch(error){console.error('Conduct update failed:',error);return 'Could not update conduct record: '+error.message}
+  }else{e.ts=ts;e.edited=true;if(cats)e.cat=o.cat;if(ty==='lapse')e.sev=+o.sev;if(!isT)e.note=o.note;toast('Entry updated');render()}
+ });
+}
 const A={
  locate:pid=>focusCPHRPerson(pid),
  worklogprev(){cphrWorklogOffset+=1;cphrWorklogLoadedKey='';cphrWorklogLoad(true)},
@@ -808,7 +886,7 @@ const A={
  view(_,x){S.view=x;S.pd=null;S.pf='all';render();if(x==='Attendance')refreshDatabaseAttendance()},attrefresh(){refreshDatabaseAttendance()},close(){$('#dlg').close()},undo(){S.undo&&S.undo();$('#toast').classList.add('hidden')},
  mark(p){mark(p);render()},ent(p,x){entForm(x,p)},edit(p,x){editTimes(p,x)},pf(){},
  mon(_,x){const[y,m]=S.mon.split('-').map(Number),d=new Date(y,m-1+ +x,1),k=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');if(k<=today().slice(0,7)){S.mon=k;render()}},
- edel(id){ask('Delete this entry?',[],()=>{S.entries=S.entries.filter(e=>e.id!=id)},'Delete')},
+ edel(id){ask('Delete this entry?',[],async()=>{const e=S.entries.find(x=>String(x.id)===String(id));if(e?._fromConductDb){try{await deleteConductRecord(e.id);toast('Conduct entry deleted from Supabase');render();if(S.view==='Live')cphrWorklogLoad(true)}catch(error){console.error('Conduct delete failed:',error);toast('Could not delete conduct entry: '+error.message)}}else{S.entries=S.entries.filter(x=>String(x.id)!==String(id));render()}},'Delete')},
  lnew(){lvForm()},lap(id){const l=S.leaves.find(x=>x.id==id);l.status='approved';l.note='';render();toast('Approved',()=>{l.status='pending';render()})},
  ldec(id){const l=S.leaves.find(x=>x.id==id);ask('Decline request',[{k:'n',l:'Reason (optional)',t:'area'}],o=>{l.status='declined';l.note=o.n},'Decline')},
  ldel(id){ask('Delete this request?',[],()=>{S.leaves=S.leaves.filter(l=>l.id!=id)},'Delete')},lback(id){const l=S.leaves.find(x=>x.id==id);l.status='pending';l.note='';render()},
@@ -895,6 +973,8 @@ async function enterAdminApp(session) {
     $('#err').textContent = 'Loading employee records...';
     try {
         await loadEmployeesFromSupabase();
+        await refreshConductEntries();
+        ensureConductRealtimeSubscription();
     } catch (error) {
         console.error('Employee records could not be loaded:', error);
         $('#err').textContent = 'Signed in, but employee records could not be loaded: ' + error.message;
