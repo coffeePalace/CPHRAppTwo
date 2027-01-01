@@ -383,11 +383,11 @@ Personnel(){const m=S.mon.slice(0,7);if(S.pd){const p=P(S.pd),s=stats(p,m),[y,mo
   <h2>Patterns noticed</h2><div class="card">${patterns(p).map(x=>`<div>${esc(x)}</div>`).join('')||'Nothing unusual in the last 12 weeks.'}</div>
   <h2>Conduct this month</h2><div class="card">${S.entries.filter(e=>e.pid==p.id&&(e.type=='lapse'||e.type=='good')&&dk(e.ts).slice(0,7)==m).sort((a,b)=>b.ts-a.ts).map(e=>`${DL(dk(e.ts))} · ${e.type=='lapse'?'Lapse':'Good deed'} · ${esc(e.cat)}${e.note?' — '+esc(e.note):''}<br>`).join('')||'No lapses or good deeds this month.'}</div><h2>Calendar</h2><div class="cal">${'<span></span>'.repeat(first)}${[...Array(n)].map((_,i)=>`<div class="c-${status(p,m+'-'+String(i+1).padStart(2,'0'))}">${i+1}</div>`).join('')}</div>
   <h2>Leave and loans</h2><div class="card">${ls.map(l=>`${DL(l.from)} to ${DL(l.to)} · ${l.type} · ${l.status}<br>`).join('')||'No leave requests.<br>'}${lo.map(l=>`Loan ${R(l.amt)} · ${R(lleft(l))} left<br>`).join('')}</div>`}
- const unp=act().filter(p=>!p.pin);
- return `<h1>Personnel</h1><p class="sub">Everyone on your team.</p><div class="row2"><button class="btn primary" data-a="padd">Add personnel</button></div>${unp.length?`<p class="warnt">${unp.map(p=>esc(p.name)).join(', ')} ${unp.length>1?'have':'has'} no PIN yet and cannot use staff mode.</p>`:''}
- ${S.people.length?'':`<div class="empty"><strong>No personnel yet</strong>Add your first member of personnel to start tracking attendance.<div class="acts"><button class="btn primary" data-a="padd">Add personnel</button></div></div>`}
- <div class="card pad0"><table><tr><th>Name</th><th>Role</th><th>Joining date</th><th></th></tr>${act().map(p=>`<tr><td>${esc(p.name)}</td><td>${esc(p.role)}</td><td>${DY(p.join)}</td><td style="text-align:right;white-space:nowrap"><button class="btn ghost sm" data-a="pedit" data-p="${p.id}">Edit</button> <button class="btn primary sm" data-a="pview" data-p="${p.id}">Open</button></td></tr>`).join('')}</table></div>
- ${formerHtml()}`}};
+ return `<h1>Personnel</h1><p class="sub">Employee records and application access are managed together here. Adding personnel creates an employee record; login access is optional and can be invited separately.</p>
+ <div class="row2"><button class="btn primary" data-a="padd">Add personnel</button><span class="chip">${S.people.length} employee records</span><span class="chip">Your access: ${esc(window.CPHRAppUser?.role||'admin')}</span></div>
+ ${S.people.length?'':`<div class="empty"><strong>No personnel yet</strong>Add your first employee to start tracking attendance and managing access.<div class="acts"><button class="btn primary" data-a="padd">Add personnel</button></div></div>`}
+ <div class="card pad0"><table><tr><th>Name / email</th><th>Designation</th><th>Login</th><th>Application access</th><th>Actions</th></tr>${act().map(p=>`<tr><td><b>${esc(p.name)}</b><br><small>${esc(p.email||'No email recorded')}</small></td><td>${esc(p.role)}</td><td>${p.authUserId?'<span class="chip">Linked</span>':'<span class="chip">Not created</span>'}</td><td><b>${esc(p.appRole||'employee')}</b></td><td style="text-align:right;white-space:nowrap"><button class="btn ghost sm" data-a="pedit" data-p="${p.id}">Edit</button> <button class="btn ghost sm" data-a="pinvite" data-p="${p.id}" ${p.authUserId?'disabled':''}>${p.authUserId?'Login linked':'Invite login'}</button> ${window.CPHRAppUser?.role==='super_admin'?`<button class="btn ghost sm" data-a="prole" data-p="${p.id}" ${p.authUserId?'':'disabled'}>Manage role</button>`:''} <button class="btn primary sm" data-a="pview" data-p="${p.id}">Open</button></td></tr>`).join('')}</table></div>
+ <p class="sub">Normal employees do not need an entry in <code>app_admins</code>. Admin and Super Admin roles are managed separately from their job designation.</p>${formerHtml()}`}};
 
 /* CPHRApp Live map
    Data source: the existing S.people and S.pings collections.
@@ -888,13 +888,13 @@ function lvForm(pid,self){ask('Leave request',[...(self?[]:[{k:'pid',l:'Personne
 function loanForm(){ask('Give a loan',[{k:'pid',l:'Personnel',t:'select',o:pOpts()},{k:'amt',l:'Amount (₹)',t:'number'},{k:'date',l:'Date given',t:'date',v:today()},{k:'reason',l:'Reason'},{k:'plan',l:'Monthly deduction (₹, optional)',t:'number'}],o=>{const a=+o.amt,pl=+o.plan||0;if(!(a>0))return 'Enter an amount above zero.';if(o.date>today())return 'Date cannot be in the future.';if(pl<0||pl>a)return 'Monthly plan must be between 0 and the amount.';S.loans.push({id:uid(),pid:+o.pid,amt:a,date:o.date,reason:o.reason,plan:pl,reps:[]});toast('Loan saved')})}
 function repForm(id){const l=S.loans.find(x=>x.id==id),left=lleft(l);ask('Record repayment',[{k:'amt',l:'Amount (₹)',t:'number',v:l.plan?Math.min(l.plan,left):left},{k:'date',l:'Date',t:'date',v:today()},{k:'how',l:'How',t:'select',o:sel(['Cash','UPI','Salary deduction'])}],o=>{const a=Math.round(+o.amt*100)/100;if(!(a>0))return 'Enter an amount above zero.';if(a>left)return 'Cannot be more than '+R(left)+' left.';if(o.date<l.date||o.date>today())return 'Date must be between the loan date and today.';l.reps.push({id:uid(),amt:a,date:o.date,how:o.how});toast('Repayment saved')})}
 async function pForm(id){
- const p=id?P(id):{name:'',role:'',phone:'',ss:'08:00',se:'17:00',offs:[0],join:today(),end:'',dob:'',anniv:'',paid:12};
- ask(id?'Edit personnel':'Add personnel',[{k:'name',l:'Name',v:p.name},{k:'role',l:'Role',v:p.role},{k:'phone',l:'Phone (optional)',t:'tel',v:p.phone},{k:'ss',l:'Shift starts',t:'time',v:p.ss},{k:'se',l:'Shift ends',t:'time',v:p.se},{k:'offs',l:'Weekly off days (pick none, one or several; hold Ctrl or Cmd for more than one)',t:'multi',o:WK.map((w,i)=>[i,w]),v:p.offs},{k:'join',l:'Joining date',t:'date',v:p.join},{k:'dob',l:'Birthday (optional)',t:'date',v:p.dob},{k:'anniv',l:'Wedding anniversary (optional)',t:'date',v:p.anniv},{k:'paid',l:'Paid leave per year',t:'number',v:p.paid},{k:'end',l:'Leaving date (optional)',t:'date',v:p.end}],async o=>{
+ const p=id?P(id):{name:'',role:'',email:'',phone:'',ss:'08:00',se:'17:00',offs:[0],join:today(),end:'',dob:'',anniv:'',paid:12};
+ ask(id?'Edit personnel':'Add personnel',[{k:'name',l:'Name',v:p.name},{k:'role',l:'Designation / Job title',v:p.role},{k:'email',l:'Login email (optional)',t:'email',v:p.email||''},{k:'phone',l:'Phone (optional)',t:'tel',v:p.phone},{k:'ss',l:'Shift starts',t:'time',v:p.ss},{k:'se',l:'Shift ends',t:'time',v:p.se},{k:'offs',l:'Weekly off days (pick none, one or several; hold Ctrl or Cmd for more than one)',t:'multi',o:WK.map((w,i)=>[i,w]),v:p.offs},{k:'join',l:'Joining date',t:'date',v:p.join},{k:'dob',l:'Birthday (optional)',t:'date',v:p.dob},{k:'anniv',l:'Wedding anniversary (optional)',t:'date',v:p.anniv},{k:'paid',l:'Paid leave per year',t:'number',v:p.paid},{k:'end',l:'Leaving date (optional)',t:'date',v:p.end}],async o=>{
   if(!o.name.trim())return 'Enter a name.';
   if(!o.role.trim())return 'Enter a role.';
   if(o.end&&o.end<o.join)return 'Leaving date cannot be before the joining date.';
   if(o.ss>=o.se)return 'Shift must end after it starts (overnight shifts are not supported yet).';
-  const row={full_name:o.name.trim(),role:o.role.trim(),phone:o.phone||null,shift_start:o.ss||null,shift_end:o.se||null,weekly_offs:(o.offs||[]).map(Number),joining_date:o.join||null,date_of_birth:o.dob||null,anniversary_date:o.anniv||null,paid_leave_entitlement:+o.paid||0,employment_end_date:o.end||null};
+  const row={full_name:o.name.trim(),role:o.role.trim(),email:(o.email||'').trim().toLowerCase()||null,phone:o.phone||null,shift_start:o.ss||null,shift_end:o.se||null,weekly_offs:(o.offs||[]).map(Number),joining_date:o.join||null,date_of_birth:o.dob||null,anniversary_date:o.anniv||null,paid_leave_entitlement:+o.paid||0,employment_end_date:o.end||null};
   const client=window.supabaseClient;
   const result=id
    ? await client.from('employees').update(row).eq('id',p.dbId).select().single()
@@ -987,14 +987,23 @@ let lastDay=today();setInterval(()=>{if($('#app').classList.contains('hidden')||
 // Load the employee master list from Supabase.
 async function loadEmployeesFromSupabase(){
  const {data,error}=await window.supabaseClient.from('employees')
-  .select('id,legacy_id,full_name,role,phone,shift_start,shift_end,weekly_offs,joining_date,date_of_birth,anniversary_date,paid_leave_entitlement,employment_end_date,auth_user_id')
+  .select('id,legacy_id,full_name,role,email,phone,shift_start,shift_end,weekly_offs,joining_date,date_of_birth,anniversary_date,paid_leave_entitlement,employment_end_date,auth_user_id')
   .order('full_name',{ascending:true});
  if(error)throw error;
  const rows=data||[];
+ // app_admins is the browser application's role registry. Missing rows mean normal employee access.
+ let adminRows=[];
+ try{
+  const roleResult=await window.supabaseClient.from('app_admins').select('user_id,role');
+  if(roleResult.error)throw roleResult.error;
+  adminRows=roleResult.data||[];
+ }catch(roleLoadError){console.warn('Could not load app_admins role list; showing roles as employee:',roleLoadError);}
+ const roleByUser=new Map(adminRows.map(x=>[x.user_id,x.role]));
  const maxLegacy=rows.reduce((m,r)=>Math.max(m,Number(r.legacy_id)||0),0);
  S.people=rows.map((r,i)=>({
   id:Number(r.legacy_id)||maxLegacy+i+1,dbId:r.id,legacy_id:r.legacy_id,
-  name:r.full_name,role:r.role||'',phone:r.phone||'',
+  name:r.full_name,role:r.role||'',email:r.email||'',authUserId:r.auth_user_id||null,
+  appRole:roleByUser.get(r.auth_user_id)||'employee',phone:r.phone||'',
   ss:r.shift_start||'08:00',se:r.shift_end||'17:00',
   offs:Array.isArray(r.weekly_offs)?r.weekly_offs.map(Number):[],
   join:r.joining_date||'',dob:r.date_of_birth||'',anniv:r.anniversary_date||'',
@@ -1047,6 +1056,32 @@ async function cphrEvForm(id,date,self){const e=id?S.events.find(x=>x.id==id):{k
 async function cphrCarForm(id){const c=id?S.cars.find(x=>x.id==id):{model:'',no:''};ask(id?'Edit car':'Add a car',[{k:'model',l:'Model',v:c.model},{k:'no',l:'Car number',v:c.no}],async o=>{if(!o.model.trim()||!o.no.trim())return 'Enter the model and the car number.';const row={vehicle_name:o.model.trim(),registration_number:o.no.trim(),is_active:true};const q=id?window.supabaseClient.from('company_vehicles').update(row).eq('id',id):window.supabaseClient.from('company_vehicles').insert(row);const {error}=await q;if(error)return 'Could not save vehicle: '+error.message;await cphrLoadAdminModules();render();toast('Vehicle saved to Supabase')})}
 async function cphrMedForm(pid,adm){ask('Meditation session',[...(adm?[{k:'pid',l:'Personnel',t:'select',o:pOpts()}]:[]),{k:'day',l:'Date',t:'date',v:today()},{k:'s',l:'Start time',t:'time'},{k:'e',l:'End time',t:'time'}],async o=>{const id=adm?+o.pid:pid,p=P(id),a=at(o.day,o.s),b=at(o.day,o.e);if(!p?.dbId)return 'Employee is not linked to Supabase.';if(isNaN(a)||isNaN(b))return 'Enter the start and end times.';if(b<=a)return 'End time must be after start time.';if(b>Date.now())return 'Time cannot be in the future.';if(S.med.some(x=>x.pid==id&&a<x.end&&x.start<b))return 'This overlaps another session.';const {error}=await window.supabaseClient.from('meditation_sessions').insert({employee_id:p.dbId,started_at:new Date(a).toISOString(),ended_at:new Date(b).toISOString(),recorded_by:cphrAdminUserId()});if(error)return 'Could not save session: '+error.message;await cphrLoadAdminModules();render();toast('Meditation session saved to Supabase')})}
 Object.assign(A,{
+ pinvite:async id=>{
+  const p=P(id);if(!p?.dbId)return toast('Employee record not found.');
+  if(p.authUserId)return toast('This employee already has a linked login.');
+  if(!p.email){ask('Invite employee login',[{k:'email',l:'Email address',t:'email'}],async o=>{
+   const email=(o.email||'').trim().toLowerCase();if(!email)return 'Enter an email address.';
+   const {data,error}=await window.supabaseClient.functions.invoke('manage-personnel-access',{body:{action:'invite',employee_id:p.dbId,email,redirect_to:location.origin}});
+   if(error)return 'Invitation failed: '+(error.message||error);
+   if(data?.error)return 'Invitation failed: '+data.error;
+   await loadEmployeesFromSupabase();render();toast('Login invitation sent to '+email);
+  },'Send invitation');return;
+  }
+  const {data,error}=await window.supabaseClient.functions.invoke('manage-personnel-access',{body:{action:'invite',employee_id:p.dbId,email:p.email,redirect_to:location.origin}});
+  if(error)return toast('Invitation failed: '+(error.message||error));
+  if(data?.error)return toast('Invitation failed: '+data.error);
+  await loadEmployeesFromSupabase();render();toast('Login invitation sent to '+p.email);
+ },
+ prole:id=>{
+  const p=P(id);if(!p?.authUserId)return toast('Invite and link this employee login first.');
+  if(window.CPHRAppUser?.role!=='super_admin')return toast('Only a Super Admin can change application roles.');
+  ask('Manage application access · '+p.name,[{k:'role',l:'Application role',t:'select',o:[['employee','Normal employee'],['admin','Admin'],['super_admin','Super Admin']],v:p.appRole||'employee'}],async o=>{
+   const {data,error}=await window.supabaseClient.functions.invoke('manage-personnel-access',{body:{action:'set_role',employee_id:p.dbId,role:o.role}});
+   if(error)return 'Role update failed: '+(error.message||error);
+   if(data?.error)return 'Role update failed: '+data.error;
+   await loadEmployeesFromSupabase();render();toast(p.name+' access role updated to '+o.role);
+  },'Save access role');
+ },
  lnew(){cphrLvForm()}, dnew(_,x){cphrDutyForm(null,x)}, enew(){cphrEvForm(null,S.cd)}, evedit(id){const e=S.events.find(x=>x.id==id);e?.kind==='Driving'?cphrDutyForm(id):cphrEvForm(id)}, carnew(){cphrCarForm()}, caredit(id){cphrCarForm(id)}, madmin(){cphrMedForm(null,true)},lap:async id=>{const {error}=await window.supabaseClient.from('leave_requests').update({status:'approved',reviewed_by:cphrAdminUserId(),reviewed_at:new Date().toISOString()}).eq('id',id);if(error)return toast('Approval failed: '+error.message);await cphrLoadAdminModules();render();toast('Leave approved')},
  ldec:async id=>{const {error}=await window.supabaseClient.from('leave_requests').update({status:'declined',reviewed_by:cphrAdminUserId(),reviewed_at:new Date().toISOString()}).eq('id',id);if(error)return toast('Decline failed: '+error.message);await cphrLoadAdminModules();render();toast('Leave declined')},
  lback:async id=>{const {error}=await window.supabaseClient.from('leave_requests').update({status:'pending',reviewed_by:null,reviewed_at:null}).eq('id',id);if(error)return toast(error.message);await cphrLoadAdminModules();render()},
