@@ -635,7 +635,7 @@ function cphrWorklogRender(){
    // Priority: lapse (black) overrides leave and all hour-based colours.
    const level=hasLapse?5:cphrWorklogLevel(h);
    const leaveAttr=onLeave&&!hasLapse?' data-leave="true"':'';
-   const label=hasLapse||onLeave?'':(h>0?h.toFixed(1):'0');
+   const label=onLeave&&!hasLapse?'':(h>0?h.toFixed(1):'0');
    const tip=hasLapse?'Lapse recorded':onLeave?'On leave':`${h.toFixed(2)} hours logged`;
    return `<div class="cphr-worklog-cell" data-level="${level}"${leaveAttr} title="${esc(p.name)} · ${DF(d)} · ${tip}">${label}</div>`;
   }).join('');
