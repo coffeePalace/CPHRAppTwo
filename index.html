@@ -187,6 +187,12 @@ dialog .acts{justify-content:flex-end}
 .live-person .lastloc{margin:0}
 .live-person-meta>span:first-child{font-size:11px;color:var(--muted);min-width:0;overflow-wrap:anywhere}
 .live-state{font-size:10px;padding:3px 7px}
+
+.cphr-person-worklog .cphr-worklog-nav{justify-content:center;margin-bottom:10px}
+.cphr-person-worklog-row{display:flex;flex-wrap:nowrap;gap:3px;overflow-x:auto;overscroll-behavior-inline:contain;padding-bottom:4px}
+.cphr-person-worklog-cell{flex:0 0 27px;width:27px;height:42px;min-width:27px;display:flex;flex-direction:column;gap:2px;justify-content:center;font-size:10px}
+.cphr-person-worklog-cell small{font-size:8px;line-height:1;color:inherit;opacity:.8}
+.cphr-person-worklog-cell b{font-size:10px;line-height:1.1;font-weight:700}
 </style>
 </head>
 <body>
@@ -666,13 +672,17 @@ function cphrWorklogBuildTotals(rows,dates){
  return totals;
 }
 function cphrPersonWorklogHtml(p){
- const dates=cphrWorklogDates(),totals=cphrWorklogBuildTotals(cphrWorklogRows,dates),cells=dates.map(d=>{
-  const h=totals.get(p.id+'|'+d)||0,leave=lvOn(p,d)||status(p,d)==='leave',lapse=cphrWorklogLapseKeys.has(p.id+'|'+d),level=lapse?5:cphrWorklogLevel(h);
-  const label=leave&&!lapse?'':(h>0?h.toFixed(1):'0'),tip=lapse?'Lapse recorded':leave?'On leave':`${h.toFixed(2)} hours worked`;
-  return `<div class="cphr-worklog-cell" data-level="${level}"${leave&&!lapse?' data-leave="true"':''} title="${DF(d)} · ${tip}">${label}</div>`;
+ const dates=cphrWorklogDates(),totals=cphrWorklogBuildTotals(cphrWorklogRows,dates);
+ const base=new Date(Number(dates[0].slice(0,4)),Number(dates[0].slice(5,7))-1,1);
+ const label=base.toLocaleDateString('en-IN',{month:'long',year:'numeric'});
+ const cells=dates.map(d=>{
+  const h=totals.get(p.id+'|'+d)||0,leave=lvOn(p,d)||status(p,d)==='leave',lapse=cphrWorklogLapseKeys.has(p.id+'|'+d);
+  const level=lapse?5:cphrWorklogLevel(h),day=Number(d.slice(8,10));
+  const text=lapse?'':leave?'':h>0?h.toFixed(1):'0';
+  const tip=lapse?'Lapse recorded':leave?'On leave':`${h.toFixed(2)} hours worked`;
+  return `<div class="cphr-person-worklog-cell cphr-worklog-cell" data-level="${level}"${leave&&!lapse?' data-leave="true"':''} title="${DF(d)} · ${tip}"><small>${day}</small><b>${text}</b></div>`;
  }).join('');
- const label=new Date(Number(dates[0].slice(0,4)),Number(dates[0].slice(5,7))-1,1).toLocaleDateString('en-IN',{month:'long',year:'numeric'});
- return `<h2>Workload Heatmap</h2><section class="card cphr-worklog"><div class="cphr-worklog-nav"><span class="cphr-worklog-range">${label}</span></div><div class="cphr-worklog-scroll"><div class="cphr-worklog-grid" style="grid-template-columns:repeat(${dates.length},27px)">${dates.map(d=>`<div class="cphr-worklog-date" title="${DF(d)}">${Number(d.slice(8,10))}</div>`).join('')}${cells}</div></div><div class="legend" style="margin-top:10px"><span class="cphr-worklog-cell" data-level="0">0</span> No hours <span class="cphr-worklog-cell" data-level="1">4.0</span> Hours worked <span class="cphr-worklog-cell" data-leave="true"></span> Leave <span class="cphr-worklog-cell" data-level="5"></span> Lapse</div></section>`;
+ return `<h2>Workload Heatmap</h2><section class="card cphr-worklog cphr-person-worklog"><div class="cphr-worklog-nav"><button type="button" data-a="worklogprev" title="Show previous month" aria-label="Previous month">←</button><span class="cphr-worklog-range">${label}</span><button type="button" data-a="worklognext" title="Show next month" aria-label="Next month"${cphrWorklogOffset===0?' disabled':''}>→</button></div><div class="cphr-person-worklog-row">${cells}</div><div class="legend" style="margin-top:10px"><span class="cphr-worklog-cell" data-level="0">0</span> No hours <span class="cphr-worklog-cell" data-level="1">4.0</span> Hours worked <span class="cphr-worklog-cell" data-leave="true"></span> Leave <span class="cphr-worklog-cell" data-level="5"></span> Lapse</div></section>`;
 }
 function cphrWorklogRender(){
  const host=document.getElementById('cphr-worklog-content');
