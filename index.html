@@ -92,6 +92,7 @@ th{font-weight:500;color:var(--muted)}
 .live-layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(280px,.8fr);gap:16px;align-items:start}
 .live-map-card{padding:0;overflow:hidden;border:1px solid #c8d3df;border-radius:16px;box-shadow:0 8px 24px rgba(23,43,77,.10),inset 0 0 0 1px rgba(255,255,255,.85);background:linear-gradient(145deg,#f8fbff,#e8eef5)}
 #cphr-live-map{height:590px;width:100%;background:#e8edf2;border:4px solid #f4f7fb;border-radius:15px;box-sizing:border-box}
+.recon-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:8px}.recon-heading h1{margin:0}.recon-refresh{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}.recon-refresh svg{flex:none}@media(max-width:600px){.recon-heading{align-items:flex-start}.recon-heading h1{font-size:30px}}
 .live-map-head{padding:16px 18px 0}
 .live-list{display:flex;flex-direction:column;gap:9px}
 .live-person{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px}
@@ -788,7 +789,7 @@ function livePage(){
  const personRows=list=>list.map(({p,status,ping})=>`<div class="live-person"><button type="button" class="live-focus-btn" title="Zoom map to ${esc(p.name)}'s location" aria-label="Show ${esc(p.name)} on map" data-a="locate" data-p="${esc(p.id)}"${ping?'':' aria-disabled="true"'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg></button><div class="live-person-info"><div class="live-person-line"><b>${esc(p.name)}</b><span>, ${esc(p.role)}</span></div><div class="live-person-meta"><span>${esc(liveGpsAge(ping&&ping.ts))}</span><span class="live-state ${status.cls}">${status.label}</span></div></div></div>`).join('');
  setTimeout(()=>{loadCPHRGoogleMaps();subscribeCPHRLocations();refreshCPHRLocations();cphrWorklogLoad()},0);
  const t=today(),countsToday=counts(act(),t);
- return `<h1>Today · ${DF(t)}</h1>
+ return `<div class="recon-heading"><h1>Today · ${DF(t)}</h1><button class="btn ghost sm recon-refresh" type="button" data-a="reconrefresh" title="Refresh GPS locations, attendance and Recon data" aria-label="Refresh Recon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/></svg><span>Refresh</span></button></div>
  <div class="pills"><span class="pill"><b>${countsToday.in}</b> in</span><span class="pill"><b>${countsToday.out}</b> out</span><span class="pill"><b>${countsToday.yet}</b> yet to arrive</span><span class="pill"><b>${countsToday.abs}</b> absent or on leave</span></div>
  <div class="live-areas" role="group" aria-label="Focus the map on an area">
   ${areaButton('all','All','Everyone',located)}
@@ -806,12 +807,12 @@ function livePage(){
   </div></section>
  </div>
  <section class="card cphr-worklog"><div id="cphr-worklog-content"><div class="cphr-worklog-empty">Loading attendance hours…</div></div></section>
- ${upNext()}<h2>Loans summary</h2>${loanTiles()}${patBlock()}`;
+ ${upNext()}<h2>Loans summary</h2>${loanTiles()}${patBlock()}${V.Calendar()}`;
 }
 V.Live=livePage;
 
 ICONS.Live='<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>';
-const MENU=['Live','Attendance','Conduct','Leaves','Loans','Driving Duty','Housekeeping','Calendar','Vipassana','Personnel'];ICONS['Driving Duty']='<path d="M3 16.5v-4l2.5-1 2-4h8l3 4 2.5 1v4h-2M6 16.5H3M16 16.5h-5.5M5.5 11.5h13"/><circle cx="8" cy="17" r="2"/><circle cx="16.5" cy="17" r="2"/>';ICONS.Calendar='<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>';
+const MENU=['Live','Attendance','Conduct','Leaves','Loans','Driving Duty','Housekeeping','Vipassana','Personnel'];ICONS['Driving Duty']='<path d="M3 16.5v-4l2.5-1 2-4h8l3 4 2.5 1v4h-2M6 16.5H3M16 16.5h-5.5M5.5 11.5h13"/><circle cx="8" cy="17" r="2"/><circle cx="16.5" cy="17" r="2"/>';ICONS.Calendar='<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>';
 let cphrAttendanceChannel=null;
 let cphrAttendanceRealtimeStatus='connecting';
 function ensureAttendanceRealtimeSubscription(){
@@ -1040,7 +1041,7 @@ const A={
  mreset(){delete S.mrun[ST.pid];sRender()},madd(){medForm(ST.pid)},
  sloc(){const p=ST.pid,rec=(ok,lat,lng)=>{S.pings.push({id:uid(),pid:p,ts:Date.now(),ok,lat,lng});toast(ok?'Location logged':'Logged: can’t confirm location');render()};
   if(!navigator.geolocation)return rec(false);navigator.geolocation.getCurrentPosition(x=>rec(true,x.coords.latitude,x.coords.longitude),()=>rec(false),{enableHighAccuracy:true,timeout:10000,maximumAge:0})},
- view(_,x){S.view=x;S.pd=null;S.pf='all';render();if(x==='Attendance')refreshDatabaseAttendance()},attrefresh(){refreshDatabaseAttendance()},attclear(){attendancePersonFilter='all';attendanceDateFilter='';render()},close(){$('#dlg').close()},undo(){S.undo&&S.undo();$('#toast').classList.add('hidden')},
+ view(_,x){S.view=x;S.pd=null;S.pf='all';render();if(x==='Attendance')refreshDatabaseAttendance()},async reconrefresh(){const b=document.querySelector('[data-a=\"reconrefresh\"]');if(b){b.disabled=true;b.classList.add('is-refreshing')}try{await Promise.allSettled([refreshDatabaseAttendance(),refreshCPHRLocations(),cphrLoadAdminModules(),cphrWorklogLoad(true),hkLoad()]);render();toast('Recon data refreshed')}finally{const x=document.querySelector('[data-a=\"reconrefresh\"]');if(x){x.disabled=false;x.classList.remove('is-refreshing')}}},attrefresh(){refreshDatabaseAttendance()},attclear(){attendancePersonFilter='all';attendanceDateFilter='';render()},close(){$('#dlg').close()},undo(){S.undo&&S.undo();$('#toast').classList.add('hidden')},
  mark(p){mark(p);render()},ent(p,x){entForm(x,p)},edit(p,x){editTimes(p,x)},pf(){},
  mon(_,x){const[y,m]=S.mon.split('-').map(Number),d=new Date(y,m-1+ +x,1),k=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');if(k<=today().slice(0,7)){S.mon=k;render()}},
  edel(id){ask('Delete this entry?',[],async()=>{const e=S.entries.find(x=>String(x.id)===String(id));if(e?._fromConductDb){try{await deleteConductRecord(e.id);toast('Conduct entry deleted from Supabase');render();if(S.view==='Live')cphrWorklogLoad(true)}catch(error){console.error('Conduct delete failed:',error);toast('Could not delete conduct entry: '+error.message)}}else{S.entries=S.entries.filter(x=>String(x.id)!==String(id));render()}},'Delete')},
