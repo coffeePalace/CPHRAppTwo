@@ -411,10 +411,11 @@ Vipassana(){const pid=S.pf,L=S.med.filter(x=>dk(x.start).slice(0,7)==S.mon&&(pid
 Personnel(){const m=S.mon.slice(0,7);if(S.pd){const p=P(S.pd),s=stats(p,m),[y,mo]=m.split('-').map(Number),first=new Date(y,mo-1,1).getDay(),n=new Date(y,mo,0).getDate(),ls=S.leaves.filter(l=>l.pid==p.id),lo=S.loans.filter(l=>l.pid==p.id);
   return `<button class="link" data-a="pback">‹ All personnel</button><h1>${esc(p.name)}</h1><p class="sub">${esc(p.role)} · ${T(at(today(),p.ss))}–${T(at(today(),p.se))} · joined ${DY(p.join)} · off on ${offTxt(p)} · ${p.paid} paid days a year</p>
   <div class="row2"><button class="btn ghost sm" data-a="mon" data-x="-1">‹</button><b>${m}</b><button class="btn ghost sm" data-a="mon" data-x="1"${m>=today().slice(0,7)?' disabled':''}>›</button><button class="btn ghost sm" data-a="pedit" data-p="${p.id}">Edit personnel</button><button class="btn ghost sm" data-a="ent" data-p="${p.id}" data-x="absent">Mark absent</button><button class="btn ghost sm" data-a="edit" data-p="${p.id}" data-x="${today()}">Edit today's times</button></div>
+  ${cphrPersonWorklogHtml(p)}
   <div class="tiles">${[['Days in',s.in],['On time',s.on],['Late',s.late],['Average per day',s.wd?dur(s.tot/s.wd):'—'],['Informed leave',s.leave],['No-shows',s.ns],['Lapses',s.lap],['Good deeds',s.good]].map(a=>`<div><b>${a[1]}</b><span>${a[0]}</span></div>`).join('')}</div>
   ${isDrv(p)?(()=>{const g=S.pings.filter(x=>x.pid==p.id).sort((a,b)=>b.ts-a.ts),l=g[0];return `<h2>Current location</h2><div class="card">${l?`Last logged ${DL(dk(l.ts))}, ${T(l.ts)} · ${pingTxt(l)}`:'No location logged yet.'}${g.slice(0,8).map(x=>`<div><small>${DL(dk(x.ts))} ${T(x.ts)} · ${pingTxt(x)}</small></div>`).join('')}</div>`})():''}
   <h2>Patterns noticed</h2><div class="card">${patterns(p).map(x=>`<div>${esc(x)}</div>`).join('')||'Nothing unusual in the last 12 weeks.'}</div>
-  <h2>Conduct this month</h2><div class="card">${S.entries.filter(e=>e.pid==p.id&&(e.type=='lapse'||e.type=='good')&&dk(e.ts).slice(0,7)==m).sort((a,b)=>b.ts-a.ts).map(e=>`${DL(dk(e.ts))} · ${e.type=='lapse'?'Lapse':'Good deed'} · ${esc(e.cat)}${e.note?' — '+esc(e.note):''}<br>`).join('')||'No lapses or good deeds this month.'}</div><h2>Calendar</h2><div class="cal">${'<span></span>'.repeat(first)}${[...Array(n)].map((_,i)=>`<div class="c-${status(p,m+'-'+String(i+1).padStart(2,'0'))}">${i+1}</div>`).join('')}</div>
+  <h2>Conduct this month</h2><div class="card">${S.entries.filter(e=>e.pid==p.id&&(e.type=='lapse'||e.type=='good')&&dk(e.ts).slice(0,7)==m).sort((a,b)=>b.ts-a.ts).map(e=>`${DL(dk(e.ts))} · ${e.type=='lapse'?'Lapse':'Good deed'} · ${esc(e.cat)}${e.note?' — '+esc(e.note):''}<br>`).join('')||'No lapses or good deeds this month.'}</div>
   <h2>Leave and loans</h2><div class="card">${ls.map(l=>`${DL(l.from)} to ${DL(l.to)} · ${l.type} · ${l.status}<br>`).join('')||'No leave requests.<br>'}${lo.map(l=>`Loan ${R(l.amt)} · ${R(lleft(l))} left<br>`).join('')}</div>`}
  return `<h1>Personnel</h1><p class="sub">Employee records and application access are managed together here. Adding personnel creates an employee record; login access is optional and can be invited separately.</p>
  <div class="row2"><button class="btn primary" data-a="padd">Add personnel</button><span class="chip">${S.people.length} employee records</span><span class="chip">Your access: ${esc(window.CPHRAppUser?.role||'admin')}</span></div>
@@ -663,6 +664,15 @@ function cphrWorklogBuildTotals(rows,dates){
   totals.set(key,total/3600000);
  });
  return totals;
+}
+function cphrPersonWorklogHtml(p){
+ const dates=cphrWorklogDates(),totals=cphrWorklogBuildTotals(cphrWorklogRows,dates),cells=dates.map(d=>{
+  const h=totals.get(p.id+'|'+d)||0,leave=lvOn(p,d)||status(p,d)==='leave',lapse=cphrWorklogLapseKeys.has(p.id+'|'+d),level=lapse?5:cphrWorklogLevel(h);
+  const label=leave&&!lapse?'':(h>0?h.toFixed(1):'0'),tip=lapse?'Lapse recorded':leave?'On leave':`${h.toFixed(2)} hours worked`;
+  return `<div class="cphr-worklog-cell" data-level="${level}"${leave&&!lapse?' data-leave="true"':''} title="${DF(d)} · ${tip}">${label}</div>`;
+ }).join('');
+ const label=new Date(Number(dates[0].slice(0,4)),Number(dates[0].slice(5,7))-1,1).toLocaleDateString('en-IN',{month:'long',year:'numeric'});
+ return `<h2>Workload Heatmap</h2><section class="card cphr-worklog"><div class="cphr-worklog-nav"><span class="cphr-worklog-range">${label}</span></div><div class="cphr-worklog-scroll"><div class="cphr-worklog-grid" style="grid-template-columns:repeat(${dates.length},27px)">${dates.map(d=>`<div class="cphr-worklog-date" title="${DF(d)}">${Number(d.slice(8,10))}</div>`).join('')}${cells}</div></div><div class="legend" style="margin-top:10px"><span class="cphr-worklog-cell" data-level="0">0</span> No hours <span class="cphr-worklog-cell" data-level="1">4.0</span> Hours worked <span class="cphr-worklog-cell" data-leave="true"></span> Leave <span class="cphr-worklog-cell" data-level="5"></span> Lapse</div></section>`;
 }
 function cphrWorklogRender(){
  const host=document.getElementById('cphr-worklog-content');
