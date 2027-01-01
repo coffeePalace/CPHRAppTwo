@@ -326,7 +326,7 @@ Dashboard(){const t=today(),ps=act(),c=counts(ps,t);
  <div class="pills"><span class="pill"><b>${c.in}</b> in</span><span class="pill"><b>${c.out}</b> out</span><span class="pill"><b>${c.yet}</b> yet to arrive</span><span class="pill"><b>${c.abs}</b> absent or on leave</span></div>
  ${ps.length?'':'<div class="empty"><strong>No personnel yet</strong>Add your first member of personnel to start tracking attendance.</div>'}<h2>Team Presence · Everyone Today · ${DY(t)}</h2><div class="card pad0"><table><tr><th>Name</th><th>Status</th></tr>${ps.map(p=>`<tr><td><span class="dot ${dc(p,t)}"></span>${esc(p.name)}</td><td>${cur(p,t).x}</td></tr>`).join('')}</table></div>${upNext()}<h2>Loans summary</h2>${loanTiles()}${patBlock()}`},
 Attendance(){
- const rows=S.dbAttendance||[],t=today(),localDay=v=>{const d=new Date(v);return isNaN(d)?'':`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`},todayRows=rows.filter(r=>localDay(r.occurred_at)===t),people=S.people;
+ const rows=S.dbAttendance||[],t=today(),localDay=v=>{const ts=Date.parse(v);return Number.isFinite(ts)?dk(ts):''},todayRows=rows.filter(r=>localDay(r.occurred_at)===t),people=S.people;
  const personFor=id=>people.find(x=>x.dbId===id),nameFor=id=>{const p=personFor(id);return p?p.name:'Unknown employee'},employeeIdFor=id=>{const p=personFor(id);return p?(p.legacy_id??p.id??'—'):'—'};
  const timeFor=v=>{const d=new Date(v);return isNaN(d)?'—':d.toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'})};
  const lastByEmployee=new Map();
@@ -336,11 +336,30 @@ Attendance(){
  const mapLink=r=>(r.gps_latitude!=null&&r.gps_longitude!=null)?`<a href="https://www.google.com/maps?q=${Number(r.gps_latitude)},${Number(r.gps_longitude)}" target="_blank" rel="noopener">View map</a>`:'—';
  const personFilter=typeof attendancePersonFilter==='string'?attendancePersonFilter:'all',dateFilter=typeof attendanceDateFilter==='string'?attendanceDateFilter:'';
  const filteredRows=rows.filter(r=>(personFilter==='all'||r.employee_id===personFilter)&&(!dateFilter||localDay(r.occurred_at)===dateFilter));
- // Calculate the day's duration from the latest check-in to the latest check-out.
+ // Match the Workload Heatmap: pair each check-in with the next check-out,
+ // sum all completed sessions, and include an open session for today only.
+ // Show the daily total on the final attendance event for that employee/date.
  // Raw GPS values remain untouched in Supabase; only their displayed precision is rounded.
  const dailyWork=new Map();
- rows.forEach(r=>{const day=localDay(r.occurred_at);if(!day)return;const key=r.employee_id+'|'+day;let x=dailyWork.get(key);if(!x){x={lastIn:null,lastOut:null,lastOutId:null};dailyWork.set(key,x)}const ts=Date.parse(r.occurred_at);if(r.entry_type==='in'&&(!x.lastIn||ts>x.lastIn))x.lastIn=ts;if(r.entry_type==='out'&&(!x.lastOut||ts>x.lastOut)){x.lastOut=ts;x.lastOutId=r.id}});
- const hoursWorked=r=>{if(r.entry_type!=='out')return '—';const x=dailyWork.get(r.employee_id+'|'+localDay(r.occurred_at));if(!x||x.lastOutId!==r.id||!x.lastIn||!x.lastOut||x.lastOut<=x.lastIn)return '—';return ((x.lastOut-x.lastIn)/3600000).toFixed(1)+' hrs'};
+ const sortedAttendance=rows.slice().sort((a,b)=>Date.parse(a.occurred_at)-Date.parse(b.occurred_at));
+ sortedAttendance.forEach(r=>{
+  const day=localDay(r.occurred_at),ts=Date.parse(r.occurred_at);
+  if(!day||!Number.isFinite(ts)||!['in','out'].includes(r.entry_type))return;
+  const key=r.employee_id+'|'+day;let x=dailyWork.get(key);
+  if(!x){x={events:[],lastEventId:null};dailyWork.set(key,x)}
+  x.events.push({id:r.id,type:r.entry_type,ts});x.lastEventId=r.id;
+ });
+ dailyWork.forEach(x=>{
+  x.events.sort((a,b)=>a.ts-b.ts);let open=null,total=0;
+  x.events.forEach(e=>{
+   if(e.type==='in'&&open===null)open=e.ts;
+   else if(e.type==='out'&&open!==null){total+=Math.max(0,e.ts-open);open=null}
+  });
+  x.openSince=open;
+  if(open!==null&&x.events.length&&localDay(x.events[x.events.length-1].ts)===t&&localDay(Date.now())===t)total+=Math.max(0,Date.now()-open);
+  x.hours=total/3600000;
+ });
+ const hoursWorked=r=>{const x=dailyWork.get(r.employee_id+'|'+localDay(r.occurred_at));if(!x||x.lastEventId!==r.id)return '—';return x.hours.toFixed(1)+' hrs'+(x.openSince!==null&&localDay(Date.now())===localDay(r.occurred_at)?' · ongoing':'')};
  const actionMark=r=>r.entry_type==='in'?'<span title="Check-in" aria-label="Check-in" style="display:inline-block;color:#16a34a;font-size:25px;font-weight:800;line-height:1;vertical-align:middle">↘</span> <span>Check-in</span>':r.entry_type==='out'?'<span title="Check-out" aria-label="Check-out" style="display:inline-block;color:#dc2626;font-size:25px;font-weight:800;line-height:1;vertical-align:middle">↗</span> <span>Check-out</span>':esc(r.entry_type||'Unknown');
  return `<h1>Attendance</h1><p class="sub">Attendance records submitted by employees through CPHRApp mobile and other approved sources.</p>
  <div class="tiles"><div><b>${ins}</b><span>Check-ins today</span></div><div><b>${outs}</b><span>Check-outs today</span></div><div><b>${[...lastByEmployee.values()].filter(r=>r.entry_type==='in').length}</b><span>Currently checked in</span></div><div><b>${rows.length}</b><span>Records loaded</span></div></div>
