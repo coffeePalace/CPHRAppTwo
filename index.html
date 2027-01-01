@@ -122,6 +122,8 @@ th{font-weight:500;color:var(--muted)}
 .live-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0}
 .live-key-note{background:#fff8e8;border:1px solid #efdba7;border-radius:12px;padding:12px 14px;color:#735b1c;font-size:14px;margin-bottom:14px}
 .live-person .lastloc{font-size:12px;color:var(--muted);margin-top:2px}
+.recon-section-heading{font-size:26px;font-weight:700;line-height:1.2;margin:20px 0 8px;color:var(--ink)}
+@media(max-width:600px){.recon-section-heading{font-size:20px}}
 /* Compact 20-day employee attendance worklog */
 .cphr-worklog{margin-top:14px;padding:10px 12px;overflow:hidden}
 .cphr-worklog-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
@@ -393,7 +395,7 @@ Loans(){const L=S.loans,open=L.filter(l=>lleft(l)>0).sort((a,b)=>a.date.localeCo
  <div class="card pad0"><table><tr><th>Date</th><th>Scheduled time</th><th>Duty</th><th>Driver</th><th>Car</th><th>Status</th><th>First GPS</th><th>Latest GPS</th><th></th></tr>${ds.map(e=>{const g=dutyInfo(e);return `<tr><td>${DL(e.date)}</td><td style="white-space:nowrap">${T(at(e.date,e.from))} – ${T(at(e.date,e.to))}</td><td>${esc(e.title)}${e.flight?'<br><small>Flight '+esc(e.flight)+'</small>':''}</td><td>${P(e.pid)?esc(P(e.pid).name):'?'}</td><td>${carName(e.car)}</td><td><span class="st ${g.c}">${g.s}</span></td><td>${g.a}</td><td>${g.b}</td><td style="white-space:nowrap"><button class="link" data-a="evedit" data-p="${e.id}">Edit</button> <button class="link" data-a="evdel" data-p="${e.id}">Delete</button></td></tr>`}).join('')||'<tr><td>No duties yet.</td></tr>'}</table></div>
  <h2>Cars</h2><div class="row2"><button class="btn ghost sm" data-a="carnew">Add a car</button></div><div class="card pad0"><table><tr><th>Model</th><th>Car number</th><th></th></tr>${S.cars.map(c=>`<tr><td>${esc(c.model)}</td><td>${esc(c.no)}</td><td style="text-align:right"><button class="link" data-a="caredit" data-p="${c.id}">Edit</button> <button class="link" data-a="cardel" data-p="${c.id}">Delete</button></td></tr>`).join('')}</table></div>`},
 Calendar(){const m=S.cm,[y,mo]=m.split('-').map(Number),first=new Date(y,mo-1,1).getDay(),n=new Date(y,mo,0).getDate(),nm=new Date(y,mo-1,1).toLocaleDateString('en-IN',{month:'long',year:'numeric'});
- return `<h1>Calendar</h1><p class="sub">Home and business events, driving duties, birthdays and anniversaries.</p>
+ return `<h2>Calendar</h2><p class="sub">Home and business events, driving duties, birthdays and anniversaries.</p>
  <div class="row2"><button class="btn ghost sm" data-a="cmon" data-x="-1">‹</button><b>${nm}</b><button class="btn ghost sm" data-a="cmon" data-x="1">›</button><button class="btn primary sm" data-a="enew">Add event</button><button class="btn ghost sm" data-a="dnew" data-x="${S.cd}">Assign driving duty</button></div>
  <p class="legend"><span class="mk Home"></span>Home<span class="mk Business"></span>Business<span class="mk Driving"></span>Driving<span class="mk Housekeeping"></span>Housekeeping<span class="mk Reminder"></span>Birthday or anniversary<span class="mk Leave"></span>Leave</p>
  <div class="cgrid">${WK.map(w=>`<div class="hd">${w.slice(0,3)}</div>`).join('')}${'<span></span>'.repeat(first)}${[...Array(n)].map((_,i)=>{const d=m+'-'+String(i+1).padStart(2,'0');return `<button class="cc${d==S.cd?' sel':''}${d==today()?' tdy':''}" data-a="cday" data-x="${d}"><b>${i+1}</b><span>${dayItems(d).slice(0,6).map(x=>`<i class="mk ${x.k}"></i>`).join('')}</span></button>`}).join('')}</div>
@@ -684,7 +686,7 @@ function cphrWorklogRender(){
  }).join('');
  const monthLabel=new Date(Number(dates[0].slice(0,4)),Number(dates[0].slice(5,7))-1,1).toLocaleDateString('en-IN',{month:'long',year:'numeric'});
  const gridColumns=`150px repeat(${dates.length},27px)`;
- host.innerHTML=`<div class="cphr-worklog-head"><h2>Workload Heatmap</h2><div class="cphr-worklog-nav"><button type="button" data-a="worklogprev" title="Show previous month" aria-label="Previous month">←</button><span class="cphr-worklog-range">${monthLabel}</span><button type="button" data-a="worklognext" title="Show next month" aria-label="Next month"${cphrWorklogOffset===0?' disabled':''}>→</button></div></div>
+ host.innerHTML=`<div class="cphr-worklog-head"><div class="cphr-worklog-nav"><button type="button" data-a="worklogprev" title="Show previous month" aria-label="Previous month">←</button><span class="cphr-worklog-range">${monthLabel}</span><button type="button" data-a="worklognext" title="Show next month" aria-label="Next month"${cphrWorklogOffset===0?' disabled':''}>→</button></div></div>
  <div class="cphr-worklog-scroll"><div class="cphr-worklog-grid" style="grid-template-columns:${gridColumns}"><div class="cphr-worklog-date">Personnel</div>${dateHeader}${rows||'<div class="cphr-worklog-empty">No active personnel.</div>'}</div></div>`;
 }
 async function cphrWorklogLoad(force=false){
@@ -806,7 +808,7 @@ function livePage(){
    <div class="live-group-title">Not signed in / signed out (${other.length})</div>${personRows(other)||'<div class="empty">No other personnel.</div>'}
   </div></section>
  </div>
- <section class="card cphr-worklog"><div id="cphr-worklog-content"><div class="cphr-worklog-empty">Loading attendance hours…</div></div></section>
+ <h2 class="recon-section-heading">Workload Heatmap</h2><section class="card cphr-worklog"><div id="cphr-worklog-content"><div class="cphr-worklog-empty">Loading attendance hours…</div></div></section>
  ${upNext()}<h2>Loans summary</h2>${loanTiles()}${patBlock()}${V.Calendar()}`;
 }
 V.Live=livePage;
