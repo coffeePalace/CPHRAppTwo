@@ -941,7 +941,17 @@ const HK_TASKS={
 'Laundry':['Sort clothes and machine wash','Dry clothes on a line or rack','Fold and arrange in cupboards','Tidy the laundry area after work','Handling biohazard-stained clothes','Cleaning the washing machine or dryer','Advanced stain treatments','Hand washing bed sheets, or footwear'],
 'Dusting':['Dusting shelves and furniture','Wipe counters, tables & decor','Clean window sills/grills','Remove accessible cobwebs','Clean appliance exteriors','Dusting ceilings or high areas','Using unstable stools or ladders','Chandeliers or fragile items','Exterior grills/windows','Stain removal or restoration']
 };
+const HK_OFFICE_TASKS={
+'Workstation & Office Cleaning':['Desk and chair cleaning','Keyboard, mouse and monitor wiping','Dusting cabinets and shelves','Floor sweeping and mopping','Emptying dustbins','Glass partitions and doors'],
+'Pantry & Kitchen Management':['Washing cups, plates and utensils','Cleaning microwave and refrigerator','Cleaning pantry counters','Refilling drinking water','Tea, coffee and sugar stock checks','Managing pantry waste'],
+'Washroom Hygiene':['Toilet and washbasin cleaning','Mirror cleaning','Refilling handwash','Refilling toilet paper','Floor cleaning and disinfection','Checking plumbing and odour'],
+'Reception & Common Areas':['Reception desk cleaning','Visitor seating arrangement','Meeting room preparation','Cleaning conference tables','Cleaning entrance and corridors','Maintaining indoor plants'],
+'Office Supplies & Inventory':['Checking cleaning supplies','Tissue and handwash stock','Garbage bag replenishment','Stationery stock checks','Reporting damaged furniture','Maintaining housekeeping inventory'],
+'Waste & Disposal':['Wet and dry waste segregation','Emptying waste bins','Disposal of pantry waste','Paper and cardboard recycling','Secure disposal of confidential paper'],
+'Facility Checks':['AC operation checks','Lighting checks','Checking electrical sockets','Water leakage inspection','Door and lock checks','Reporting maintenance issues']
+};
 const HK_CATS=[...Object.keys(HK_TASKS),'Other'];
+const HK_OFFICE_CATS=[...Object.keys(HK_OFFICE_TASKS),'Other'];
 let hkRows=null,hkLoading=false;
 async function hkLoad(){
  if(hkLoading||!window.supabaseClient)return;hkLoading=true;
@@ -952,22 +962,24 @@ async function hkLoad(){
 const hkName=id=>S.people.find(p=>p.dbId===id)?.name||'Unknown personnel';
 const hkHH=v=>String(v||'').slice(0,5);
 const hkOverlap=(a,b)=>a.duty_date===b.duty_date&&a.start_time<b.end_time&&b.start_time<a.end_time;
-function hkForm(id=null){
- const old=(hkRows||[]).find(x=>x.id===id),people=S.people.filter(p=>p.dbId);
+function hkForm(id=null,dutyType='Neelkanth'){
+ const old=(hkRows||[]).find(x=>x.id===id),people=S.people.filter(p=>p.dbId),kind=old?.duty_type||dutyType,taskSet=kind==='Office'?HK_OFFICE_TASKS:HK_TASKS,cats=kind==='Office'?HK_OFFICE_CATS:HK_CATS;
  const fields=[
+ {k:'duty_type',l:'Duty type',t:'select',o:[['Neelkanth','Neelkanth Duty'],['Office','Office Duty']],v:kind},
  {k:'employee_id',l:'Personnel',t:'select',o:people.map(p=>[p.dbId,p.name]),v:old?.employee_id||people[0]?.dbId},
  {k:'duty_date',l:'Date',t:'date',v:old?.duty_date||S.cd},
  {k:'start_time',l:'Start time',t:'time',v:hkHH(old?.start_time)||'09:00'},
  {k:'end_time',l:'End time',t:'time',v:hkHH(old?.end_time)||'10:00'},
- {k:'category',l:'Duty',t:'select',o:HK_CATS.map(x=>[x,x]),v:old?.category||HK_CATS[0]},
+ {k:'category',l:'Duty category',t:'select',o:cats.map(x=>[x,x]),v:old?.category||cats[0]},
  {k:'other_task',l:'Other duty description (if applicable)',t:'text',v:old?.other_task||''},
- {k:'details',l:'Optional detailed tasks (select any that apply)',t:'multi',o:(HK_TASKS[old?.category||HK_CATS[0]]||[]).map(x=>[x,x]),v:old?.details||[]}
+ {k:'details',l:'Optional detailed tasks (select any that apply)',t:'multi',o:(taskSet[old?.category||cats[0]]||[]).map(x=>[x,x]),v:old?.details||[]}
  ];
  ask(old?'Edit housekeeping duty':'Assign housekeeping duty',fields,async o=>{
  if(!o.employee_id)return 'Select personnel.';
  if(!o.start_time||!o.end_time||o.start_time>=o.end_time)return 'End time must be later than start time.';
+ const selectedTasks=o.duty_type==='Office'?HK_OFFICE_TASKS:HK_TASKS;
  if(o.category==='Other'&&!o.other_task.trim())return 'Describe the other duty.';
- const row={employee_id:o.employee_id,duty_date:o.duty_date,start_time:o.start_time,end_time:o.end_time,category:o.category,other_task:o.category==='Other'?o.other_task.trim():null,details:Array.isArray(o.details)?o.details.filter(x=>(HK_TASKS[o.category]||[]).includes(x)):[],updated_at:new Date().toISOString()};
+ const row={duty_type:o.duty_type,employee_id:o.employee_id,duty_date:o.duty_date,start_time:o.start_time,end_time:o.end_time,category:o.category,other_task:o.category==='Other'?o.other_task.trim():null,details:Array.isArray(o.details)?o.details.filter(x=>(selectedTasks[o.category]||[]).includes(x)):[],updated_at:new Date().toISOString()};
  const clash=(hkRows||[]).find(x=>x.id!==id&&x.employee_id===row.employee_id&&hkOverlap(x,row));
  if(clash)return `Booking conflict: ${hkName(row.employee_id)} is already assigned ${clash.category} from ${hkHH(clash.start_time)} to ${hkHH(clash.end_time)} on this date.`;
  const q=window.supabaseClient.from('housekeeping_assignments');
@@ -978,7 +990,7 @@ function hkForm(id=null){
 }
 V.Housekeeping=function(){
  if(hkRows===null){hkLoad();return '<h1>Housekeeping</h1><p class="sub">Loading assignments…</p>'}
- return `<h1>Housekeeping</h1><p class="sub">Assign personnel, duties, dates and times. Overlapping bookings for the same person are blocked.</p><div class="row2"><button class="btn primary" data-a="hknew">Assign duty</button></div><div class="card pad0"><table><tr><th>Date</th><th>Scheduled time</th><th>Personnel</th><th>Duty</th><th>Optional tasks</th><th></th></tr>${hkRows.map(x=>`<tr><td>${DL(x.duty_date)}</td><td>${T(at(x.duty_date,hkHH(x.start_time)))} – ${T(at(x.duty_date,hkHH(x.end_time)))}</td><td>${esc(hkName(x.employee_id))}</td><td>${esc(x.category==='Other'?(x.other_task||'Other'):x.category)}</td><td>${(x.details||[]).map(esc).join('<br>')||'—'}</td><td><button class="link" data-a="hkedit" data-p="${x.id}">Edit</button> <button class="link" data-a="hkdel" data-p="${x.id}">Delete</button></td></tr>`).join('')||'<tr><td colspan="6">No duties assigned.</td></tr>'}</table></div>`;
+ return `<h1>Housekeeping</h1><p class="sub">Assign personnel, duties, dates and times. Overlapping bookings for the same person are blocked.</p><div class="row2"><button class="btn primary" data-a="hknew" data-p="Neelkanth">Assign Neelkanth Duty</button><button class="btn" data-a="hknew" data-p="Office">Assign Office Duty</button></div><div class="card pad0"><table><tr><th>Date</th><th>Scheduled time</th><th>Personnel</th><th>Duty type</th><th>Category</th><th>Optional tasks</th><th></th></tr>${hkRows.map(x=>`<tr><td>${DL(x.duty_date)}</td><td>${T(at(x.duty_date,hkHH(x.start_time)))} – ${T(at(x.duty_date,hkHH(x.end_time)))}</td><td>${esc(hkName(x.employee_id))}</td><td>${esc(x.duty_type==='Office'?'Office Duty':'Neelkanth Duty')}</td><td>${esc(x.category==='Other'?(x.other_task||'Other'):x.category)}</td><td>${(x.details||[]).map(esc).join('<br>')||'—'}</td><td><button class="link" data-a="hkedit" data-p="${x.id}">Edit</button> <button class="link" data-a="hkdel" data-p="${x.id}">Delete</button></td></tr>`).join('')||'<tr><td colspan="7">No duties assigned.</td></tr>'}</table></div>`;
 };
 const hkOldDayItems=dayItems;
 dayItems=function(d){const r=hkOldDayItems(d);(hkRows||[]).filter(x=>x.duty_date===d).forEach(x=>r.push({k:'Housekeeping',t:`Housekeeping: ${x.category==='Other'?(x.other_task||'Other'):x.category} · ${hkName(x.employee_id)}`,tm:`${T(at(d,hkHH(x.start_time)))}–${T(at(d,hkHH(x.end_time)))}`}));return r};
@@ -1077,7 +1089,7 @@ const A={
  opin(){ask('Owner PIN',[{k:'pin',l:'New 4-digit PIN'}],o=>{if(!/^\d{4}$/.test(o.pin))return 'PIN must be 4 digits.';if(S.people.some(p=>p.pin==o.pin))return 'That PIN belongs to a staff member.';S.ownerPin=o.pin;toast('Owner PIN changed')})},
  staffmode(){ST={sel:null,pin:'',fails:{},lock:{}};$('#staff').classList.remove('hidden');sRender()}
 };
-A.hknew=()=>hkForm();A.hkedit=id=>hkForm(id);
+A.hknew=type=>hkForm(null,type||'Neelkanth');A.hkedit=id=>hkForm(id);
 A.hkdel=async id=>{if(!confirm('Delete this housekeeping assignment?'))return;const {error}=await window.supabaseClient.from('housekeeping_assignments').delete().eq('id',id);if(error){toast(error.message);return}hkRows=(hkRows||[]).filter(x=>x.id!==id);render()};
 /* staff mode (BR-P) */
 let ST={},idle;
