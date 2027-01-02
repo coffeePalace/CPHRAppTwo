@@ -1038,16 +1038,19 @@ function loanForm(){ask('Give a loan',[{k:'pid',l:'Personnel',t:'select',o:pOpts
 function repForm(id){const l=S.loans.find(x=>x.id==id),left=lleft(l);ask('Record repayment',[{k:'amt',l:'Amount (₹)',t:'number',v:l.plan?Math.min(l.plan,left):left},{k:'date',l:'Date',t:'date',v:today()},{k:'how',l:'How',t:'select',o:sel(['Cash','UPI','Salary deduction'])}],o=>{const a=Math.round(+o.amt*100)/100;if(!(a>0))return 'Enter an amount above zero.';if(a>left)return 'Cannot be more than '+R(left)+' left.';if(o.date<l.date||o.date>today())return 'Date must be between the loan date and today.';l.reps.push({id:uid(),amt:a,date:o.date,how:o.how});toast('Repayment saved')})}
 async function pForm(id){
  const p=id?P(id):{name:'',role:'',legacy_id:'',email:'',phone:'',ss:'08:00',se:'17:00',offs:[0],join:today(),end:'',dob:'',anniv:'',paid:12};
- ask(id?'Edit personnel':'Add personnel',[{k:'name',l:'Name',v:p.name},{k:'empid',l:'Employee ID',t:'number',v:p.legacy_id??''},{k:'role',l:'Designation / Job title',v:p.role},{k:'email',l:'Email address (optional)',t:'email',v:p.email||''},{k:'phone',l:'Phone (optional)',t:'tel',v:p.phone},{k:'ss',l:'Shift starts',t:'time',v:p.ss},{k:'se',l:'Shift ends (next day allowed)',t:'time',v:p.se},{k:'offs',l:'Weekly off days (pick none, one or several; hold Ctrl or Cmd for more than one)',t:'multi',o:WK.map((w,i)=>[i,w]),v:p.offs},{k:'join',l:'Joining date',t:'date',v:p.join},{k:'dob',l:'Birthday (optional)',t:'date',v:p.dob},{k:'anniv',l:'Wedding anniversary (optional)',t:'date',v:p.anniv},{k:'paid',l:'Paid leave per year',t:'number',v:p.paid},{k:'end',l:'Leaving date (optional)',t:'date',v:p.end}],async o=>{
+ ask(id?'Edit personnel':'Add personnel',[{k:'name',l:'Name',v:p.name},{k:'empid',l:'Employee ID',t:'text',v:p.legacy_id??''},{k:'role',l:'Designation / Job title',t:'select',o:sel(['Professional','Driver/Personal Assistant','Housekeeping','Pantry','Other']),v:(()=>{const r=String(p.role||'').toLowerCase();if(r.includes('driver')||r.includes('personal assistant'))return 'Driver/Personal Assistant';if(r.includes('housekeep')||r.includes('cleaner'))return 'Housekeeping';if(r.includes('pantry')||r.includes('cook'))return 'Pantry';if(r.includes('professional')||r.includes('manager')||r.includes('admin'))return 'Professional';return 'Other'})()},{k:'email',l:'Email address (optional)',t:'email',v:p.email||''},{k:'phone',l:'Phone (optional)',t:'tel',v:p.phone},{k:'ss',l:'Shift starts',t:'time',v:p.ss},{k:'se',l:'Shift ends (next day allowed)',t:'time',v:p.se},{k:'offs',l:'Weekly off days (pick none, one or several; hold Ctrl or Cmd for more than one)',t:'multi',o:WK.map((w,i)=>[i,w]),v:p.offs},{k:'join',l:'Joining date',t:'date',v:p.join},{k:'dob',l:'Birthday (optional)',t:'date',v:p.dob},{k:'anniv',l:'Wedding anniversary (optional)',t:'date',v:p.anniv},{k:'paid',l:'Paid leave per year',t:'number',v:p.paid},{k:'end',l:'Leaving date (optional)',t:'date',v:p.end}],async o=>{
   if(!o.name.trim())return 'Enter a name.';
   if(!o.role.trim())return 'Enter a role.';
   if(o.end&&o.end<o.join)return 'Leaving date cannot be before the joining date.';
-  if(o.empid!==''&&(!/^\\d+$/.test(String(o.empid).trim())||!Number.isSafeInteger(Number(o.empid))||Number(o.empid)<0))return 'Employee ID must be a whole number.';
+  const enteredEmpId=String(o.empid??'').trim();
+  const originalEmpId=p.legacy_id==null?'':String(p.legacy_id).trim();
+  if(enteredEmpId!==''&&(!/^\d+$/.test(enteredEmpId)||!Number.isSafeInteger(Number(enteredEmpId))||Number(enteredEmpId)<0))return 'Employee ID must contain digits only (for example, 102 or 103).';
   // Overnight shifts are valid; the end time may be earlier than the start time.
   // Equal start/end times are accepted as a full 24-hour shift.
   if(!o.ss||!o.se)return 'Enter both shift start and shift end times.';
-  const legacyId=o.empid===''?null:Number(o.empid);
-  if(legacyId!==null){
+  const legacyId=enteredEmpId===''?null:Number(enteredEmpId);
+  const employeeIdChanged=legacyId!==null&&legacyId!==Number(originalEmpId||NaN);
+  if(legacyId!==null&&employeeIdChanged){
    let q=window.supabaseClient.from('employees').select('id').eq('legacy_id',legacyId);
    if(id)q=q.neq('id',p.dbId);
    const {data:dupe,error:dupeError}=await q.maybeSingle();
